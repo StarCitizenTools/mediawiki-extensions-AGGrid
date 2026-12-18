@@ -8,8 +8,10 @@ use MediaWiki\Content\WikitextContent;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
+use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Title\Title;
 use MediaWikiIntegrationTestCase;
+use Wikimedia\Rdbms\IMaintainableDatabase;
 
 /**
  * Renders grids through the real legacy parser and through Parsoid, which expands each
@@ -31,6 +33,12 @@ class GridRendererParserTest extends MediaWikiIntegrationTestCase {
 
 	protected function setUp(): void {
 		parent::setUp();
+		if ( ExtensionRegistry::getInstance()->isLoaded( 'Bucket' ) ) {
+			// When Bucket is also installed, saving the template page otherwise fires Bucket's
+			// writePuts through its restricted DB user, which cannot reach the cloned test
+			// tables. The parses under test don't depend on that post-save flush.
+			$this->clearHook( 'LinksUpdateComplete' );
+		}
 		/** @var GridRenderer $renderer */
 		$renderer = $this->getServiceContainer()->getService( 'AGGrid.GridRenderer' );
 		// <aggridtestgrid name="X"/>: an inline grid with one row { name: X }.
@@ -53,6 +61,18 @@ class GridRendererParserTest extends MediaWikiIntegrationTestCase {
 			$parser->setHook( 'aggridtestsource', $source );
 		} );
 		$this->editPage( 'Template:AGGridTestGrid', '{{#tag:aggridtestgrid||name={{{1}}}}}' );
+	}
+
+	/**
+	 * @inheritDoc
+	 */
+	protected function getSchemaOverrides( IMaintainableDatabase $db ) {
+		// Saving the template page fires LinksUpdateComplete, which flushes both stores.
+		$dir = dirname( __DIR__, 3 ) . '/sql/' . $db->getType();
+		return [
+			'create' => [ 'aggrid_data', 'aggrid_source' ],
+			'scripts' => [ "$dir/tables-generated.sql", "$dir/patch-aggrid_source.sql" ],
+		];
 	}
 
 	public static function provideParsers(): iterable {
