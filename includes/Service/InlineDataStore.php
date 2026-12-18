@@ -23,23 +23,17 @@ final class InlineDataStore implements GridDataStore {
 	public function replaceForPage( int $pageId, array $grids ): void {
 		$dbw = $this->dbProvider->getPrimaryDatabase();
 
-		$existing = [];
-		$res = $dbw->newSelectQueryBuilder()
-			->select( [ 'agd_grid_index', 'agd_hash' ] )
-			->from( 'aggrid_data' )
-			->where( [ 'agd_page_id' => $pageId ] )
-			->caller( __METHOD__ )->fetchResultSet();
-		foreach ( $res as $row ) {
-			$existing[(int)$row->agd_grid_index] = (string)$row->agd_hash;
+		$byHash = [];
+		foreach ( $grids as $grid ) {
+			$byHash[(string)$grid['hash']] ??= $grid;
 		}
 
-		$incoming = [];
-		foreach ( $grids as $index => $grid ) {
-			$incoming[(int)$index] = $grid['hash'];
-		}
-		ksort( $existing );
-		ksort( $incoming );
-		if ( $existing === $incoming ) {
+		$existing = $dbw->newSelectQueryBuilder()
+			->select( 'agd_hash' )
+			->from( 'aggrid_data' )
+			->where( [ 'agd_page_id' => $pageId ] )
+			->caller( __METHOD__ )->fetchFieldValues();
+		if ( !ContentKeySet::differs( $existing, array_keys( $byHash ) ) ) {
 			return;
 		}
 
@@ -48,22 +42,25 @@ final class InlineDataStore implements GridDataStore {
 			->where( [ 'agd_page_id' => $pageId ] )
 			->caller( __METHOD__ )->execute();
 
-		if ( !$grids ) {
+		if ( !$byHash ) {
 			return;
 		}
 
 		$rows = [];
-		foreach ( $grids as $index => $grid ) {
+		// agd_grid_index is an ordinal among the page's distinct grids, kept unique for
+		// the primary key; lookups go by agd_hash.
+		$ordinal = 0;
+		foreach ( $byHash as $hash => $grid ) {
 			$rowsJson = json_encode( $grid['rows'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 			if ( $rowsJson === false ) {
 				throw new RuntimeException( 'AGGrid: failed to JSON-encode rows for page ' . $pageId );
 			}
 			$rows[] = [
 				'agd_page_id' => $pageId,
-				'agd_grid_index' => (int)$index,
+				'agd_grid_index' => $ordinal++,
 				'agd_rows' => $rowsJson,
 				'agd_row_count' => count( $grid['rows'] ),
-				'agd_hash' => $grid['hash'],
+				'agd_hash' => (string)$hash,
 			];
 		}
 		$dbw->newInsertQueryBuilder()
@@ -85,38 +82,23 @@ final class InlineDataStore implements GridDataStore {
 
 	/**
 	 * @inheritDoc
+	 *
+	 * Matches on agd_hash, so it also finds rows stored by AGGrid 0.8.0 and earlier,
+	 * which kept one row per grid position (identical grids repeated) under the same
+	 * hash.
 	 */
-	public function getRows( int $pageId, int $gridIndex ): ?array {
+	public function getRows( int $pageId, string $key ): ?array {
 		$blob = $this->dbProvider->getReplicaDatabase()
 			->newSelectQueryBuilder()
 			->select( 'agd_rows' )
 			->from( 'aggrid_data' )
-			->where( [ 'agd_page_id' => $pageId, 'agd_grid_index' => $gridIndex ] )
+			->where( [ 'agd_page_id' => $pageId, 'agd_hash' => $key ] )
+			->limit( 1 )
 			->caller( __METHOD__ )->fetchField();
 
 		if ( $blob === false ) {
 			return null;
 		}
 		return json_decode( $blob, true );
-	}
-
-	/**
-	 * @inheritDoc
-	 */
-	public function getRowsAndHash( int $pageId, int $gridIndex ): ?array {
-		$row = $this->dbProvider->getReplicaDatabase()
-			->newSelectQueryBuilder()
-			->select( [ 'agd_rows', 'agd_hash' ] )
-			->from( 'aggrid_data' )
-			->where( [ 'agd_page_id' => $pageId, 'agd_grid_index' => $gridIndex ] )
-			->caller( __METHOD__ )->fetchRow();
-
-		if ( $row === false ) {
-			return null;
-		}
-		return [
-			'rows' => json_decode( $row->agd_rows, true ),
-			'hash' => (string)$row->agd_hash,
-		];
 	}
 }

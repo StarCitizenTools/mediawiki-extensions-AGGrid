@@ -32,6 +32,8 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 	use MockAuthorityTrait;
 
 	private const PAGE_ID = 42;
+	/** The grid's content key (the spec hash) the requests carry. */
+	private const TOKEN = 'da39a3ee5e6b4b0d3255bfef95601890afd80709';
 	private const CACHE_MAX_AGE = 120;
 
 	/**
@@ -57,7 +59,8 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 		$titleFactory->method( 'newFromID' )->willReturn( $titleExists ? $title : null );
 
 		$specStore = $this->createMock( SourceSpecStore::class );
-		$specStore->method( 'getSource' )->willReturn( $source );
+		// Every lookup goes by the request's content key, never by a positional index.
+		$specStore->method( 'getSource' )->with( self::PAGE_ID, self::TOKEN )->willReturn( $source );
 
 		$registry = $this->createMock( BackendRegistry::class );
 		if ( $dataSource === null ) {
@@ -113,15 +116,17 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 		return $ds;
 	}
 
-	private function request( string $column = 'myCol', int $index = 0 ): RequestData {
-		return new RequestData( [
-			'pathParams' => [
-				'pageid' => self::PAGE_ID,
-				'token' => 'da39a3ee5e6b4b0d3255bfef95601890afd80709',
-				'index' => $index,
-			],
-			'queryParams' => [ 'column' => $column ],
-		] );
+	/**
+	 * @param string $column
+	 * @param int|null $index The positional index the legacy route carries, or null for the
+	 *   index-free route.
+	 */
+	private function request( string $column = 'myCol', ?int $index = null ): RequestData {
+		$pathParams = [ 'pageid' => self::PAGE_ID, 'token' => self::TOKEN ];
+		if ( $index !== null ) {
+			$pathParams['index'] = $index;
+		}
+		return new RequestData( [ 'pathParams' => $pathParams, 'queryParams' => [ 'column' => $column ] ] );
 	}
 
 	private function smwSpec(): array {
@@ -190,7 +195,11 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 			[
 				'inline' => [],
 				'source' => [
-					0 => [ 'source' => 'smw', 'spec' => [ 'query' => '[[Category:Foo]]' ], 'hash' => 'h0' ],
+					self::TOKEN => [
+						'source' => 'smw',
+						'spec' => [ 'query' => '[[Category:Foo]]' ],
+						'hash' => self::TOKEN,
+					],
 				],
 			]
 		);
@@ -230,8 +239,7 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 		$requestWithoutColumn = new RequestData( [
 			'pathParams' => [
 				'pageid' => self::PAGE_ID,
-				'token' => 'da39a3ee5e6b4b0d3255bfef95601890afd80709',
-				'index' => 0,
+				'token' => self::TOKEN,
 			],
 			'queryParams' => [],
 		] );
@@ -247,7 +255,7 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getColumnValues' )
-			->with( self::PAGE_ID, 0, 'myCol', $spec )
+			->with( self::PAGE_ID, self::TOKEN, 'myCol', $spec )
 			->willReturn( [ 'values' => [], 'partial' => false ] );
 
 		$handler = $this->newHandler(
@@ -255,9 +263,18 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 			$ds,
 			true,
 			true,
-			[ 'inline' => [], 'source' => [ 0 => [ 'source' => 'smw', 'spec' => $spec, 'hash' => 'h' ] ] ]
+			[
+				'inline' => [],
+				'source' => [ self::TOKEN => [ 'source' => 'smw', 'spec' => $spec, 'hash' => self::TOKEN ] ],
+			]
 		);
 		$response = $this->executeHandler( $handler, $this->request() );
+		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testLegacyRouteIgnoresTheIndex(): void {
+		$handler = $this->newHandler( $this->smwSpec(), $this->fakeDataSource() );
+		$response = $this->executeHandler( $handler, $this->request( 'myCol', 3 ) );
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
 
@@ -266,7 +283,7 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getColumnValues' )
-			->with( self::PAGE_ID, 0, 'mySpecificCol' )
+			->with( self::PAGE_ID, self::TOKEN, 'mySpecificCol' )
 			->willReturn( [ 'values' => [], 'partial' => false ] );
 
 		$handler = $this->newHandler( $this->smwSpec(), $ds );

@@ -21,22 +21,62 @@ use MediaWiki\Parser\ParserOutput;
  * For backend (e.g. SMW) source grids, a query spec is queued instead of rows
  * (flushed to aggrid_source by LinksUpdateHandler in a separate pass); the
  * placeholder carries a data-mw-aggrid-source attribute plus the same handle.
+ *
+ * Each queued grid is keyed by its content key: the sha1 of its rows (inline) or of
+ * its query spec (backend), which is also the handle's token. The key depends only
+ * on the grid itself, never on what the ParserOutput already holds, because a parse
+ * is not always one ParserOutput: Parsoid expands each transclusion or #invoke into
+ * a fresh ParserOutput and merges it into the page's with
+ * ParserOutput::collectMetadata(). That merge unions set-type extension data
+ * (appendExtensionData) but lets the last write win for a plain key, so a
+ * "next free index" probe gives every grid index 0 and keeps only the last one.
+ * With content keys, two writes to one key always carry the same value (identical
+ * grids share one entry), and the placeholder, the queued grid and the stored row
+ * agree across parses: legacy and Parsoid, either parser cache, and the REST
+ * handlers' re-parse.
  */
 final class GridRenderer {
 
 	/**
-	 * Prefix for per-grid extension-data keys. Each grid's rows are stored under
-	 * EXT_DATA_KEY . $index, written exactly once, so the ParserOutput
-	 * "identical value per key" contract holds even with multiple grids per page.
-	 * LinksUpdateHandler reads them by probing indices 0,1,2,… until null.
+	 * Set (appendExtensionData, union merge) of the content keys of the inline grids
+	 * queued on this parse. Each key's grid is under INLINE_KEY_PREFIX . $key.
 	 */
-	public const EXT_DATA_KEY = 'ext-aggrid-grid-';
+	public const INLINE_KEYS = 'ext-aggrid-inline-keys';
 
 	/**
-	 * Prefix for per-source-grid extension-data keys. Probed independently of
-	 * EXT_DATA_KEY so inline and backend grids never collide on index numbering.
+	 * Prefix of the per-grid extension-data key holding an inline grid's
+	 * [ 'rows' => array, 'hash' => string ] under its content key.
 	 */
-	public const SOURCE_EXT_DATA_KEY = 'ext-aggrid-source-';
+	public const INLINE_KEY_PREFIX = 'ext-aggrid-inline:';
+
+	/**
+	 * Set of the content keys of the backend-source grids queued on this parse; the
+	 * counterpart of INLINE_KEYS. Each key's grid is under SOURCE_KEY_PREFIX . $key.
+	 */
+	public const SOURCE_KEYS = 'ext-aggrid-source-keys';
+
+	/**
+	 * Prefix of the per-grid extension-data key holding a backend grid's
+	 * [ 'source' => string, 'spec' => array, 'hash' => string ] under its content key.
+	 */
+	public const SOURCE_KEY_PREFIX = 'ext-aggrid-source:';
+
+	/**
+	 * Prefix of the positional per-grid keys (LEGACY_INLINE_PREFIX . 0, 1, …) that
+	 * AGGrid 0.8.0 and earlier wrote. Read only, by extractInlineGrids(), for
+	 * ParserOutputs that were cached before the upgrade.
+	 *
+	 * Transitional: remove once parser cache entries older than the upgrade have expired.
+	 */
+	public const LEGACY_INLINE_PREFIX = 'ext-aggrid-grid-';
+
+	/**
+	 * Prefix of the positional backend-grid keys AGGrid 0.8.0 and earlier wrote; the
+	 * counterpart of LEGACY_INLINE_PREFIX.
+	 *
+	 * Transitional: remove together with LEGACY_INLINE_PREFIX.
+	 */
+	public const LEGACY_SOURCE_PREFIX = 'ext-aggrid-source-';
 
 	public function __construct(
 		private readonly TemplateParser $templateParser
@@ -68,21 +108,15 @@ final class GridRenderer {
 		$rows = $gridOptions['rowData'] ?? [];
 		unset( $gridOptions['rowData'] );
 
-		// Find the next free per-grid key; each key is written exactly once.
-		$index = 0;
-		while ( $parserOutput->getExtensionData( self::EXT_DATA_KEY . $index ) !== null ) {
-			$index++;
-		}
-		$hash = sha1( (string)json_encode( $rows ) );
-		$parserOutput->setExtensionData( self::EXT_DATA_KEY . $index, [
+		$key = self::contentKey( $rows );
+		self::queue( $parserOutput, self::INLINE_KEYS, self::INLINE_KEY_PREFIX, $key, [
 			'rows' => $rows,
-			'hash' => $hash,
+			'hash' => $key,
 		] );
 
 		return $this->buildPlaceholder( $gridOptions, [
 			'pageid' => $pageId,
-			'token' => $hash,
-			'index' => $index,
+			'token' => $key,
 		], null );
 	}
 
@@ -90,10 +124,10 @@ final class GridRenderer {
 	 * Render a placeholder for a backend-source grid (e.g. SMW query).
 	 *
 	 * On a canonical parse the query spec is queued in ParserOutput extension
-	 * data under SOURCE_EXT_DATA_KEY; the placeholder carries data-mw-aggrid-source
-	 * plus a handle. On preview (or unknown page) only the source attribute is
-	 * emitted — the client shows an unsupported overlay since there is no stored
-	 * spec to fetch.
+	 * data under its content key (see SOURCE_KEYS); the placeholder carries
+	 * data-mw-aggrid-source plus a handle. On preview (or unknown page) only the
+	 * source attribute is emitted — the client shows an unsupported overlay since
+	 * there is no stored spec to fetch.
 	 *
 	 * @param array $viewConfig AG Grid gridOptions without rowData (columnDefs etc.)
 	 * @param array $spec Opaque query spec (e.g. { query, printouts, mainlabel }).
@@ -120,28 +154,71 @@ final class GridRenderer {
 			return $this->buildPlaceholder( $viewConfig, null, $source );
 		}
 
-		// Find the next free source-grid key; probed independently of EXT_DATA_KEY.
-		$index = 0;
-		while ( $parserOutput->getExtensionData( self::SOURCE_EXT_DATA_KEY . $index ) !== null ) {
-			$index++;
-		}
-		$hash = sha1( (string)json_encode( $spec ) );
-		$parserOutput->setExtensionData( self::SOURCE_EXT_DATA_KEY . $index, [
+		// The key is the spec's hash alone, as the token has always been. Specs from
+		// different backends cannot collide: each carries its backend's sentinel key
+		// ('query' for SMW, 'bucket' for Bucket).
+		$key = self::contentKey( $spec );
+		self::queue( $parserOutput, self::SOURCE_KEYS, self::SOURCE_KEY_PREFIX, $key, [
 			'source' => $source,
 			'spec' => $spec,
-			'hash' => $hash,
+			'hash' => $key,
 		] );
 
 		return $this->buildPlaceholder( $viewConfig, [
 			'pageid' => $pageId,
-			'token' => $hash,
-			'index' => $index,
+			'token' => $key,
 		], $source );
 	}
 
 	/**
+	 * The content key of a grid's rows or query spec: the sha1 of its JSON encoding.
+	 *
+	 * This is the formula AGGrid has always used for the handle's token, so tokens in
+	 * HTML and rows stored before the switch to content keys still match.
+	 *
+	 * @param array $data The grid's rows (inline) or query spec (backend).
+	 * @return string 40 lowercase hex characters.
+	 */
+	public static function contentKey( array $data ): string {
+		return sha1( (string)json_encode( $data ) );
+	}
+
+	/**
+	 * Whether a string has the shape of a content key, so a REST handler can reject
+	 * any other token before it re-parses the page looking for it.
+	 */
+	public static function isContentKey( string $token ): bool {
+		return preg_match( '/^[0-9a-f]{40}$/D', $token ) === 1;
+	}
+
+	/**
+	 * Queue a grid under its content key: add the key to the set and store the grid
+	 * under its own extension-data key.
+	 *
+	 * Two writes to one key always carry the same value (the key is the hash of what
+	 * the value holds), so ParserOutput::collectMetadata()'s last-write-wins merge
+	 * loses nothing, and setExtensionData() never sees a conflicting value.
+	 *
+	 * @param ParserOutput $parserOutput
+	 * @param string $setKey INLINE_KEYS or SOURCE_KEYS.
+	 * @param string $prefix INLINE_KEY_PREFIX or SOURCE_KEY_PREFIX.
+	 * @param string $key The grid's content key.
+	 * @param array $grid The value to store.
+	 */
+	private static function queue(
+		ParserOutput $parserOutput,
+		string $setKey,
+		string $prefix,
+		string $key,
+		array $grid
+	): void {
+		$parserOutput->appendExtensionData( $setKey, $key );
+		$parserOutput->setExtensionData( $prefix . $key, $grid );
+	}
+
+	/**
 	 * @param array $viewConfig gridOptions for the attribute (rowData omitted when fetched).
-	 * @param array|null $handle [ 'pageid' => int, 'token' => string, 'index' => int ] or null.
+	 * @param array|null $handle [ 'pageid' => int, 'token' => string ] or null.
 	 * @param string|null $source Source identifier, or null for inline grids.
 	 * @return string
 	 */
@@ -157,47 +234,80 @@ final class GridRenderer {
 	}
 
 	/**
-	 * Collect the inline-grid rows queued on a parse, keyed by grid index.
+	 * Collect the inline grids queued on a parse, keyed by content key.
 	 *
-	 * Each grid's rows are written under EXT_DATA_KEY . $index, contiguous from 0
-	 * (see render()). Shared by LinksUpdateHandler (the edit/links-update flush) and
+	 * Shared by LinksUpdateHandler (the edit/links-update flush) and
 	 * GridDataPopulator (the lazy REST cache-miss / maintenance flush) so both read
 	 * the queue identically.
 	 *
 	 * @param ParserOutput $parserOutput
-	 * @return array<int,array{rows: array, hash: string}>
+	 * @return array<string,array{rows: array, hash: string}>
 	 */
 	public static function extractInlineGrids( ParserOutput $parserOutput ): array {
-		return self::probeQueue( $parserOutput, self::EXT_DATA_KEY );
+		return self::extract(
+			$parserOutput, self::INLINE_KEYS, self::INLINE_KEY_PREFIX, self::LEGACY_INLINE_PREFIX
+		);
 	}
 
 	/**
-	 * Collect the backend query specs queued on a parse, keyed by grid index
-	 * (probed independently of the inline grids — see SOURCE_EXT_DATA_KEY).
+	 * Collect the backend query specs queued on a parse, keyed by content key.
 	 *
 	 * @param ParserOutput $parserOutput
-	 * @return array<int,array{source: string, spec: array, hash: string}>
+	 * @return array<string,array{source: string, spec: array, hash: string}>
 	 */
 	public static function extractSourceGrids( ParserOutput $parserOutput ): array {
-		return self::probeQueue( $parserOutput, self::SOURCE_EXT_DATA_KEY );
+		return self::extract(
+			$parserOutput, self::SOURCE_KEYS, self::SOURCE_KEY_PREFIX, self::LEGACY_SOURCE_PREFIX
+		);
 	}
 
 	/**
-	 * Probe contiguous per-grid extension-data keys ($prefix . 0, 1, …) until the
-	 * first gap, returning index => queued value.
+	 * Whether a parse queued grids under the positional keys of AGGrid 0.8.0 and
+	 * earlier. A Parsoid parse in that format kept only the page's last grid of each
+	 * kind (see the class doc), so callers can choose to parse again instead.
 	 *
 	 * @param ParserOutput $parserOutput
-	 * @param string $prefix
-	 * @return array<int,array>
+	 * @return bool
 	 */
-	private static function probeQueue( ParserOutput $parserOutput, string $prefix ): array {
+	public static function hasLegacyKeys( ParserOutput $parserOutput ): bool {
+		return $parserOutput->getExtensionData( self::LEGACY_INLINE_PREFIX . '0' ) !== null
+			|| $parserOutput->getExtensionData( self::LEGACY_SOURCE_PREFIX . '0' ) !== null;
+	}
+
+	/**
+	 * Read the grids queued under a set of content keys, then any grids a 0.8.0-or-older
+	 * parse queued under positional keys ($legacyPrefix . 0, 1, … until the first
+	 * gap), and return them by content key. A positional grid's content key is the
+	 * hash it carries, which is the token its placeholder holds.
+	 *
+	 * @param ParserOutput $parserOutput
+	 * @param string $setKey
+	 * @param string $prefix
+	 * @param string $legacyPrefix
+	 * @return array<string,array>
+	 */
+	private static function extract(
+		ParserOutput $parserOutput,
+		string $setKey,
+		string $prefix,
+		string $legacyPrefix
+	): array {
 		$grids = [];
+		foreach ( array_keys( $parserOutput->getExtensionData( $setKey ) ?? [] ) as $key ) {
+			$key = (string)$key;
+			$grid = $parserOutput->getExtensionData( $prefix . $key );
+			if ( is_array( $grid ) ) {
+				$grids[$key] = $grid;
+			}
+		}
 		for ( $index = 0; ; $index++ ) {
-			$grid = $parserOutput->getExtensionData( $prefix . $index );
-			if ( $grid === null ) {
+			$grid = $parserOutput->getExtensionData( $legacyPrefix . $index );
+			if ( !is_array( $grid ) ) {
 				break;
 			}
-			$grids[$index] = $grid;
+			if ( isset( $grid['hash'] ) ) {
+				$grids[(string)$grid['hash']] ??= $grid;
+			}
 		}
 		return $grids;
 	}

@@ -40,7 +40,7 @@ abstract class AbstractBackendDataSource implements BackendDataSource {
 	 */
 	final public function getPage(
 		int $pageId,
-		int $gridIndex,
+		string $key,
 		int $offset,
 		array $sortModel,
 		array $filterModel,
@@ -48,7 +48,7 @@ abstract class AbstractBackendDataSource implements BackendDataSource {
 		string $quickSearch = '',
 		?array $spec = null
 	): GridPage {
-		$spec = $this->resolveSpec( $pageId, $gridIndex, $spec );
+		$spec = $this->resolveSpec( $pageId, $key, $spec );
 
 		// A request without a sort runs the author's default (source.orderBy), so
 		// clearing a user sort falls back to it.
@@ -72,8 +72,8 @@ abstract class AbstractBackendDataSource implements BackendDataSource {
 	/**
 	 * @inheritDoc
 	 */
-	final public function getColumnValues( int $pageId, int $gridIndex, string $column, ?array $spec = null ): array {
-		$spec = $this->resolveSpec( $pageId, $gridIndex, $spec );
+	final public function getColumnValues( int $pageId, string $key, string $column, ?array $spec = null ): array {
+		$spec = $this->resolveSpec( $pageId, $key, $spec );
 		$result = $this->fetchColumnValueRows( $spec, $column, $this->maxValues );
 
 		$values = [];
@@ -96,23 +96,23 @@ abstract class AbstractBackendDataSource implements BackendDataSource {
 	 *
 	 * When $resolvedSpec is supplied (the caller already loaded or lazily repopulated it)
 	 * it is validated and used directly; otherwise the stored spec is read by
-	 * (pageId, gridIndex). Passing it lets a self-heal request (issue #31) serve without a
+	 * (pageId, key). Passing it lets a self-heal request (issue #31) serve without a
 	 * store re-read that could miss a not-yet-committed or replica-lagged write.
 	 *
-	 * @throws RuntimeException When no spec is available for (pageId, gridIndex), or the
+	 * @throws RuntimeException When no spec is available for (pageId, key), or the
 	 *   spec lacks the backend's required sentinel key.
 	 */
-	protected function resolveSpec( int $pageId, int $gridIndex, ?array $resolvedSpec = null ): array {
+	protected function resolveSpec( int $pageId, string $key, ?array $resolvedSpec = null ): array {
 		if ( $resolvedSpec !== null ) {
 			$spec = $resolvedSpec;
 		} else {
-			$source = $this->specStore->getSource( $pageId, $gridIndex );
+			$source = $this->specStore->getSource( $pageId, $key );
 			$spec = $source['spec'] ?? null;
 		}
 		if ( $spec === null || !isset( $spec[ $this->specSentinelKey() ] ) ) {
 			throw new RuntimeException( sprintf(
-				'AGGrid: no %s source spec for page %d grid %d',
-				$this->backendName(), $pageId, $gridIndex
+				'AGGrid: no %s source spec for page %d grid %s',
+				$this->backendName(), $pageId, $key
 			) );
 		}
 		return $spec;

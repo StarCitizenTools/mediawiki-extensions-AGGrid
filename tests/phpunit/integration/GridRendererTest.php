@@ -13,14 +13,20 @@ use MediaWikiIntegrationTestCase;
  */
 class GridRendererTest extends MediaWikiIntegrationTestCase {
 
+	/**
+	 * ParserOutputFlags::PREVENT_SELECTIVE_UPDATE, by value so the test also runs on cores
+	 * where the flag is not an enum case yet.
+	 */
+	private const PREVENT_SELECTIVE_UPDATE = 'prevent-selective-update';
+
 	private function getRenderer(): GridRenderer {
 		return $this->getServiceContainer()->getService( 'AGGrid.GridRenderer' );
 	}
 
-	private function options(): array {
+	private function options( string $name = 'Aurora' ): array {
 		return [
 			'columnDefs' => [ 1 => [ 'field' => 'name' ], 2 => [ 'field' => 'price' ] ],
-			'rowData' => [ 1 => [ 'name' => 'Aurora', 'price' => 25 ] ],
+			'rowData' => [ 1 => [ 'name' => $name, 'price' => 25 ] ],
 		];
 	}
 
@@ -29,24 +35,36 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		return json_decode( htmlspecialchars_decode( $m[1], ENT_QUOTES ), true );
 	}
 
+	/** Render an inline grid with one row named $name into $po; return its token. */
+	private function renderInline( string $name, ParserOutput $po ): string {
+		return $this->token( $this->getRenderer()->render( $this->options( $name ), $po, 7, 42, false ) );
+	}
+
+	private function token( string $html ): string {
+		$this->assertSame( 1, preg_match( '/data-mw-aggrid-token="([0-9a-f]{40})"/', $html, $m ) );
+		return $m[1];
+	}
+
 	public function testCanonicalParseSplitsRowDataIntoExtensionData(): void {
 		$po = new ParserOutput();
 		$html = $this->getRenderer()->render( $this->options(), $po, 7, 42, false );
 
 		$this->assertStringContainsString( 'data-mw-aggrid-pageid="7"', $html );
-		$this->assertStringContainsString( 'data-mw-aggrid-index="0"', $html );
+		$this->assertStringNotContainsString( 'data-mw-aggrid-index', $html );
 		$this->assertStringNotContainsString( 'Aurora', $html );
 
 		$decoded = $this->decodeOptions( $html );
 		$this->assertArrayHasKey( 0, $decoded['columnDefs'], 'columnDefs normalized to a list' );
 		$this->assertArrayNotHasKey( 'rowData', $decoded, 'rowData removed from the attribute' );
 
-		$grid = $po->getExtensionData( GridRenderer::EXT_DATA_KEY . '0' );
+		$token = $this->token( $html );
+		$this->assertSame( [ $token => true ], $po->getExtensionData( GridRenderer::INLINE_KEYS ) );
+		$grid = $po->getExtensionData( GridRenderer::INLINE_KEY_PREFIX . $token );
 		$this->assertIsArray( $grid );
 		$this->assertArrayHasKey( 0, $grid['rows'], 'rowData normalized to a list' );
 		$this->assertSame( 'Aurora', $grid['rows'][0]['name'] );
-		$this->assertSame( 40, strlen( $grid['hash'] ), 'sha1 hex hash' );
-		$this->assertStringContainsString( 'data-mw-aggrid-token="' . $grid['hash'] . '"', $html );
+		$this->assertSame( $token, $grid['hash'] );
+		$this->assertSame( GridRenderer::contentKey( $grid['rows'] ), $token, 'token is the rows hash' );
 		$this->assertStringNotContainsString( 'data-mw-aggrid-rev', $html );
 	}
 
@@ -80,13 +98,71 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( 'Standard', $decoded['rowData'][0]['template'], 'cell data kept' );
 	}
 
-	public function testSecondGridGetsNextIndex(): void {
+	public function testDistinctGridsGetDistinctKeys(): void {
 		$po = new ParserOutput();
-		$this->getRenderer()->render( $this->options(), $po, 7, 42, false );
-		$html = $this->getRenderer()->render( $this->options(), $po, 7, 42, false );
-		$this->assertStringContainsString( 'data-mw-aggrid-index="1"', $html );
-		$this->assertNotNull( $po->getExtensionData( GridRenderer::EXT_DATA_KEY . '0' ) );
-		$this->assertNotNull( $po->getExtensionData( GridRenderer::EXT_DATA_KEY . '1' ) );
+		$aurora = $this->renderInline( 'Aurora', $po );
+		$borealis = $this->renderInline( 'Borealis', $po );
+
+		$this->assertNotSame( $aurora, $borealis );
+		$grids = GridRenderer::extractInlineGrids( $po );
+		$this->assertSame( [ $aurora, $borealis ], array_keys( $grids ) );
+		$this->assertSame( 'Aurora', $grids[$aurora]['rows'][0]['name'] );
+		$this->assertSame( 'Borealis', $grids[$borealis]['rows'][0]['name'] );
+	}
+
+	public function testIdenticalGridsShareOneEntry(): void {
+		$po = new ParserOutput();
+		$first = $this->renderInline( 'Aurora', $po );
+		$second = $this->renderInline( 'Aurora', $po );
+
+		$this->assertSame( $first, $second );
+		$this->assertCount( 1, GridRenderer::extractInlineGrids( $po ) );
+		// The second write carried the same value, so it does not count as a conflicting
+		// rewrite of the key.
+		$this->assertFalse( $po->getOutputFlag( self::PREVENT_SELECTIVE_UPDATE ) );
+	}
+
+	public function testKeyDoesNotDependOnWhatTheOutputAlreadyHolds(): void {
+		// The same grid gets the same key whether it is rendered first or after others,
+		// so the HTML and the stored rows agree across differently shaped parses.
+		$alone = $this->renderInline( 'Borealis', new ParserOutput() );
+
+		$po = new ParserOutput();
+		$this->renderInline( 'Aurora', $po );
+		$afterAnother = $this->renderInline( 'Borealis', $po );
+
+		$this->assertSame( $alone, $afterAnother );
+	}
+
+	/**
+	 * Parsoid expands each transclusion or #invoke into a fresh ParserOutput and merges it into
+	 * the page's with collectMetadata(), which lets the last write to a plain key win. Every
+	 * grid must survive that merge, identical grids included.
+	 */
+	public function testEveryGridSurvivesAPerTransclusionMerge(): void {
+		$names = [ 'Aurora', 'Borealis', 'Carrack', 'Dragonfly', 'Dragonfly' ];
+		$page = new ParserOutput();
+		$tokens = [];
+		foreach ( $names as $name ) {
+			$fragment = new ParserOutput();
+			$tokens[] = $this->renderInline( $name, $fragment );
+			$fragment->collectMetadata( $page );
+		}
+
+		$grids = GridRenderer::extractInlineGrids( $page );
+		$this->assertCount( 4, $grids, 'four distinct grids; the identical pair shares an entry' );
+		foreach ( $names as $i => $name ) {
+			$this->assertArrayHasKey( $tokens[$i], $grids, "placeholder $i resolves" );
+			$this->assertSame( $name, $grids[$tokens[$i]]['rows'][0]['name'], "placeholder $i gets its own rows" );
+		}
+		$this->assertFalse( $page->getOutputFlag( self::PREVENT_SELECTIVE_UPDATE ) );
+
+		// A single legacy-parser output yields the same grids under the same keys.
+		$single = new ParserOutput();
+		foreach ( $names as $name ) {
+			$this->renderInline( $name, $single );
+		}
+		$this->assertSame( $grids, GridRenderer::extractInlineGrids( $single ) );
 	}
 
 	public function testPreviewEmbedsRowDataInline(): void {
@@ -96,7 +172,7 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringNotContainsString( 'data-mw-aggrid-pageid', $html );
 		$decoded = $this->decodeOptions( $html );
 		$this->assertSame( 'Aurora', $decoded['rowData'][0]['name'], 'rows embedded for preview' );
-		$this->assertNull( $po->getExtensionData( GridRenderer::EXT_DATA_KEY . '0' ) );
+		$this->assertSame( [], GridRenderer::extractInlineGrids( $po ) );
 	}
 
 	public function testIncludesLoadingSkeleton(): void {
@@ -129,12 +205,19 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		];
 	}
 
-	private function spec(): array {
+	private function spec( string $category = 'Cities' ): array {
 		return [
-			'query' => '[[Category:Cities]]',
+			'query' => "[[Category:$category]]",
 			'printouts' => [ 'Population' ],
 			'mainlabel' => 'City',
 		];
+	}
+
+	/** Render a backend grid querying Category:$category into $po; return its token. */
+	private function renderSourceGrid( string $category, ParserOutput $po ): string {
+		return $this->token( $this->getRenderer()->renderSource(
+			$this->viewConfig(), $this->spec( $category ), $po, 7, 42, false
+		) );
 	}
 
 	public function testRenderSourceCanonicalParse(): void {
@@ -147,60 +230,63 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		// Source attribute present
 		$this->assertStringContainsString( 'data-mw-aggrid-source="smw"', $html );
 
-		// Handle attributes present
+		// Handle attributes present; the token is the spec hash, as before content keys
 		$this->assertStringContainsString( 'data-mw-aggrid-pageid="7"', $html );
-		$this->assertStringContainsString(
-			'data-mw-aggrid-token="' . sha1( (string)json_encode( $spec ) ) . '"',
-			$html
-		);
-		$this->assertStringContainsString( 'data-mw-aggrid-index="0"', $html );
+		$token = sha1( (string)json_encode( $spec ) );
+		$this->assertStringContainsString( 'data-mw-aggrid-token="' . $token . '"', $html );
+		$this->assertStringNotContainsString( 'data-mw-aggrid-index', $html );
 
 		// No rowData in the options JSON
 		$decoded = $this->decodeOptions( $html );
 		$this->assertArrayNotHasKey( 'rowData', $decoded );
 		$this->assertArrayHasKey( 'columnDefs', $decoded );
 
-		// Extension data queued under SOURCE_EXT_DATA_KEY
-		$stored = $po->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' );
+		// Extension data queued under the content key
+		$this->assertSame( [ $token => true ], $po->getExtensionData( GridRenderer::SOURCE_KEYS ) );
+		$stored = $po->getExtensionData( GridRenderer::SOURCE_KEY_PREFIX . $token );
 		$this->assertIsArray( $stored );
 		$this->assertSame( 'smw', $stored['source'] );
 		$this->assertSame( $spec, $stored['spec'] );
-		$this->assertSame( sha1( (string)json_encode( $spec ) ), $stored['hash'] );
+		$this->assertSame( $token, $stored['hash'] );
 
-		// Nothing queued under inline key
-		$this->assertNull( $po->getExtensionData( GridRenderer::EXT_DATA_KEY . '0' ) );
+		// Nothing queued as an inline grid
+		$this->assertSame( [], GridRenderer::extractInlineGrids( $po ) );
 	}
 
-	public function testRenderSourceTwoCallsUseIndependentIndices(): void {
+	public function testRenderSourceDistinctAndIdenticalSpecs(): void {
 		$po = new ParserOutput();
-		$spec = $this->spec();
+		$cities = $this->renderSourceGrid( 'Cities', $po );
+		$towns = $this->renderSourceGrid( 'Towns', $po );
+		$citiesAgain = $this->renderSourceGrid( 'Cities', $po );
 
-		$html0 = $this->getRenderer()->renderSource(
-			$this->viewConfig(), $spec, $po, 7, 42, false
-		);
-		$html1 = $this->getRenderer()->renderSource(
-			$this->viewConfig(), $spec, $po, 7, 42, false
-		);
-
-		$this->assertStringContainsString( 'data-mw-aggrid-index="0"', $html0 );
-		$this->assertStringContainsString( 'data-mw-aggrid-index="1"', $html1 );
-
-		$this->assertNotNull( $po->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' ) );
-		$this->assertNotNull( $po->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '1' ) );
+		$this->assertNotSame( $cities, $towns );
+		$this->assertSame( $cities, $citiesAgain );
+		$this->assertSame( [ $cities, $towns ], array_keys( GridRenderer::extractSourceGrids( $po ) ) );
 	}
 
-	public function testRenderSourceIndicesIndependentOfInlineGrids(): void {
-		$po = new ParserOutput();
+	public function testRenderSourceGridsSurviveAPerTransclusionMerge(): void {
+		$page = new ParserOutput();
+		$tokens = [];
+		foreach ( [ 'Cities', 'Towns', 'Villages' ] as $category ) {
+			$fragment = new ParserOutput();
+			$tokens[$category] = $this->renderSourceGrid( $category, $fragment );
+			$fragment->collectMetadata( $page );
+		}
 
-		// Queue an inline grid at index 0
+		$grids = GridRenderer::extractSourceGrids( $page );
+		$this->assertCount( 3, $grids );
+		foreach ( $tokens as $category => $token ) {
+			$this->assertSame( "[[Category:$category]]", $grids[$token]['spec']['query'] );
+		}
+	}
+
+	public function testRenderSourceKeyspaceIndependentOfInlineGrids(): void {
+		$po = new ParserOutput();
 		$this->getRenderer()->render( $this->options(), $po, 7, 42, false );
+		$this->getRenderer()->renderSource( $this->viewConfig(), $this->spec(), $po, 7, 42, false );
 
-		// Source grids probe SOURCE_EXT_DATA_KEY, not EXT_DATA_KEY, so should start at 0
-		$html = $this->getRenderer()->renderSource(
-			$this->viewConfig(), $this->spec(), $po, 7, 42, false
-		);
-		$this->assertStringContainsString( 'data-mw-aggrid-index="0"', $html );
-		$this->assertNotNull( $po->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' ) );
+		$this->assertCount( 1, GridRenderer::extractInlineGrids( $po ) );
+		$this->assertCount( 1, GridRenderer::extractSourceGrids( $po ) );
 	}
 
 	public function testRenderSourcePreviewHasSourceButNoHandle(): void {
@@ -215,7 +301,7 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringNotContainsString( 'data-mw-aggrid-index', $html );
 
 		// Nothing queued
-		$this->assertNull( $po->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' ) );
+		$this->assertSame( [], GridRenderer::extractSourceGrids( $po ) );
 	}
 
 	public function testRenderSourceCustomSource(): void {
@@ -226,7 +312,7 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 
 		$this->assertStringContainsString( 'data-mw-aggrid-source="custom"', $html );
 
-		$stored = $po->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' );
+		$stored = $po->getExtensionData( GridRenderer::SOURCE_KEY_PREFIX . $this->token( $html ) );
 		$this->assertSame( 'custom', $stored['source'] );
 	}
 }

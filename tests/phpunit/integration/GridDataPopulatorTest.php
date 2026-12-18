@@ -10,6 +10,8 @@ use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\InlineDataStore;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWiki\Page\ParserOutputAccess;
+use MediaWiki\Page\WikiPageFactory;
+use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Status\Status;
@@ -52,39 +54,87 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		return $this->getServiceContainer()->getService( 'AGGrid.SourceSpecStore' );
 	}
 
+	private static function aurora(): array {
+		$rows = [ [ 'name' => 'Aurora' ] ];
+		return [ 'rows' => $rows, 'hash' => GridRenderer::contentKey( $rows ) ];
+	}
+
+	/** The rows the inline store holds for the Aurora grid on a page, or null. */
+	private function storedAurora( int $pageId ): ?array {
+		return $this->inlineStore()->getRows( $pageId, self::aurora()['hash'] );
+	}
+
+	private static function fooSpec(): array {
+		$spec = [ 'query' => '[[Category:Foo]]' ];
+		return [ 'source' => 'smw', 'spec' => $spec, 'hash' => GridRenderer::contentKey( $spec ) ];
+	}
+
 	/**
-	 * A ParserOutput carrying one inline grid (index 0) and one backend grid (index 0).
+	 * A ParserOutput carrying one inline grid and one backend grid, queued under their
+	 * content keys as GridRenderer does.
 	 */
 	private function cannedParserOutput(): ParserOutput {
 		$po = new ParserOutput();
-		$po->setExtensionData( GridRenderer::EXT_DATA_KEY . '0', [
-			'rows' => [ [ 'name' => 'Aurora' ] ],
-			'hash' => sha1( '[{"name":"Aurora"}]' ),
-		] );
-		$po->setExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0', [
-			'source' => 'smw',
-			'spec' => [ 'query' => '[[Category:Foo]]' ],
-			'hash' => 'sh0',
-		] );
+		foreach ( [
+			[ GridRenderer::INLINE_KEYS, GridRenderer::INLINE_KEY_PREFIX, self::aurora() ],
+			[ GridRenderer::SOURCE_KEYS, GridRenderer::SOURCE_KEY_PREFIX, self::fooSpec() ],
+		] as [ $setKey, $prefix, $grid ] ) {
+			$po->appendExtensionData( $setKey, $grid['hash'] );
+			$po->setExtensionData( $prefix . $grid['hash'], $grid );
+		}
 		return $po;
 	}
 
 	/**
 	 * @param ParserOutputAccess $poa
 	 * @param ReadOnlyMode|null $readOnlyMode
+	 * @param WikiPageFactory|null $wikiPageFactory
 	 */
 	private function newPopulator(
 		ParserOutputAccess $poa,
-		?ReadOnlyMode $readOnlyMode = null
+		?ReadOnlyMode $readOnlyMode = null,
+		?WikiPageFactory $wikiPageFactory = null
 	): GridDataPopulator {
 		$services = $this->getServiceContainer();
 		return new GridDataPopulator(
-			$services->getWikiPageFactory(),
+			$wikiPageFactory ?? $services->getWikiPageFactory(),
 			$poa,
 			$this->inlineStore(),
 			$this->sourceStore(),
 			$readOnlyMode ?? $services->getReadOnlyMode()
 		);
+	}
+
+	/**
+	 * A WikiPageFactory whose page has canonical parser options that select the given
+	 * parser, whatever this core's default is.
+	 */
+	private function pageFactoryUsing( int $pageId, bool $useParsoid ): WikiPageFactory {
+		$real = $this->getServiceContainer()->getWikiPageFactory()->newFromID( $pageId );
+		$options = ParserOptions::newFromAnon();
+		// setOption, not setUseParsoid(): on MediaWiki 1.43 that takes no argument.
+		$options->setOption( 'useParsoid', $useParsoid );
+		// The real page's class: WikiPage is namespaced only from MediaWiki 1.44.
+		$page = $this->createMock( get_class( $real ) );
+		$page->method( 'exists' )->willReturn( true );
+		$page->method( 'toPageRecord' )->willReturn( $real->toPageRecord() );
+		$page->method( 'makeParserOptions' )->willReturn( $options );
+		$factory = $this->createMock( WikiPageFactory::class );
+		$factory->method( 'newFromID' )->willReturn( $page );
+		return $factory;
+	}
+
+	/**
+	 * A ParserOutput as AGGrid 0.8.0 left it after a Parsoid parse: positional keys merged
+	 * down to the page's last grid.
+	 */
+	private function olderParsoidParserOutput(): ParserOutput {
+		$po = new ParserOutput();
+		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '0', [
+			'rows' => [ [ 'name' => 'Last' ] ],
+			'hash' => GridRenderer::contentKey( [ [ 'name' => 'Last' ] ] ),
+		] );
+		return $po;
 	}
 
 	/** A ParserOutputAccess that serves $po from the parser cache (no parse). */
@@ -102,19 +152,48 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		$pageId = $this->newPageId( 'AGGridPopulatorRebuild' );
 		$this->newPopulator( $this->cachedPoa( $this->cannedParserOutput() ) )->rebuild( $pageId );
 
-		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $this->inlineStore()->getRows( $pageId, 0 ) );
+		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $this->storedAurora( $pageId ) );
 		$this->assertSame(
 			[ 'source' => 'smw', 'spec' => [ 'query' => '[[Category:Foo]]' ] ],
-			$this->sourceStore()->getSource( $pageId, 0 )
+			$this->sourceStore()->getSource( $pageId, self::fooSpec()['hash'] )
 		);
 	}
 
-	public function testRebuildReturnsTheExtractedGrids(): void {
+	public function testRebuildReturnsTheExtractedGridsByContentKey(): void {
 		$pageId = $this->newPageId( 'AGGridPopulatorReturn' );
 		$extracted = $this->newPopulator( $this->cachedPoa( $this->cannedParserOutput() ) )->rebuild( $pageId );
 
-		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $extracted['inline'][0]['rows'] );
-		$this->assertSame( 'smw', $extracted['source'][0]['source'] );
+		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $extracted['inline'][self::aurora()['hash']]['rows'] );
+		$this->assertSame( 'smw', $extracted['source'][self::fooSpec()['hash']]['source'] );
+	}
+
+	public function testParsoidOutputCachedInTheOlderFormatIsParsedAgain(): void {
+		// 0.8.0 left only the last grid in a Parsoid parse, so the cached output cannot serve
+		// the page's other grids: parse afresh (OPT_NO_CHECK_CACHE, still writing the cache).
+		$pageId = $this->newPageId( 'AGGridPopulatorOlderParsoid' );
+		$poa = $this->createMock( ParserOutputAccess::class );
+		$poa->method( 'getCachedParserOutput' )->willReturn( $this->olderParsoidParserOutput() );
+		$poa->expects( $this->once() )
+			->method( 'getParserOutput' )
+			->with( $this->anything(), $this->anything(), null, ParserOutputAccess::OPT_NO_CHECK_CACHE )
+			->willReturn( Status::newGood( $this->cannedParserOutput() ) );
+
+		$extracted = $this->newPopulator( $poa, null, $this->pageFactoryUsing( $pageId, true ) )
+			->rebuild( $pageId );
+		$this->assertSame( [ self::aurora()['hash'] ], array_keys( $extracted['inline'] ) );
+	}
+
+	public function testLegacyParserOutputCachedInTheOlderFormatIsUsed(): void {
+		// A legacy-parser output in the 0.8.0 format holds every grid; read it as is.
+		$pageId = $this->newPageId( 'AGGridPopulatorOlderLegacy' );
+		$older = $this->olderParsoidParserOutput();
+		$poa = $this->createMock( ParserOutputAccess::class );
+		$poa->method( 'getCachedParserOutput' )->willReturn( $older );
+		$poa->expects( $this->never() )->method( 'getParserOutput' );
+
+		$extracted = $this->newPopulator( $poa, null, $this->pageFactoryUsing( $pageId, false ) )
+			->rebuild( $pageId );
+		$this->assertSame( GridRenderer::extractInlineGrids( $older ), $extracted['inline'] );
 	}
 
 	public function testCacheMissFallsBackToParse(): void {
@@ -128,7 +207,7 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		$pageId = $this->newPageId( 'AGGridPopulatorParse' );
 		$this->newPopulator( $poa )->rebuild( $pageId );
 
-		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $this->inlineStore()->getRows( $pageId, 0 ) );
+		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $this->storedAurora( $pageId ) );
 	}
 
 	public function testFailedParseReturnsNullAndWritesNothing(): void {
@@ -138,7 +217,7 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 
 		$pageId = $this->newPageId( 'AGGridPopulatorFailedParse' );
 		$this->assertNull( $this->newPopulator( $poa )->rebuild( $pageId ) );
-		$this->assertNull( $this->inlineStore()->getRows( $pageId, 0 ) );
+		$this->assertNull( $this->storedAurora( $pageId ) );
 	}
 
 	public function testMissingPageReturnsNullWithoutTouchingTheParser(): void {
@@ -157,8 +236,8 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		$extracted = $this->newPopulator( $this->cachedPoa( $this->cannedParserOutput() ), $readOnly )
 			->rebuild( $pageId );
 
-		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $extracted['inline'][0]['rows'] );
-		$this->assertNull( $this->inlineStore()->getRows( $pageId, 0 ) );
+		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $extracted['inline'][self::aurora()['hash']]['rows'] );
+		$this->assertNull( $this->storedAurora( $pageId ) );
 	}
 
 	public function testPopulateFromParseServesInBandAndPersistsViaDeferredWrite(): void {
@@ -169,7 +248,7 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		// The requested grid is returned in-band for this request (the client mounts a
 		// terminal error overlay on a 404 and does not retry, so the first request must
 		// itself succeed without waiting on the store write).
-		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $extracted['inline'][0]['rows'] );
+		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $extracted['inline'][self::aurora()['hash']]['rows'] );
 
 		// The store write is scheduled as a POSTSEND deferred update (so it never blocks
 		// the GET response) that re-derives from the parse at flush time. This CLI test
@@ -177,6 +256,6 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		// cannot observe the un-written intermediate state here; flush any pending
 		// updates and assert the rows are persisted for the next request.
 		DeferredUpdates::doUpdates();
-		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $this->inlineStore()->getRows( $pageId, 0 ) );
+		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $this->storedAurora( $pageId ) );
 	}
 }

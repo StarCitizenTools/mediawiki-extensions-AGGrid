@@ -18,11 +18,16 @@ use Wikimedia\Message\MessageValue;
 use Wikimedia\ParamValidator\ParamValidator;
 
 /**
+ * GET /aggrid/v0/grid/{pageid}/{token}/page
+ *
  * Serves a single offset page of a backend-source grid for AG Grid's server-side row model.
  *
  * Mirrors {@see GridRowsHandler} (the inline endpoint): resolves the stored source spec by
- * page/grid handle, dispatches to the matching backend data source via the registry, and returns
- * { rows, total } with a cache header gated on anonymous readability.
+ * page and content key, dispatches to the matching backend data source via the registry, and
+ * returns { rows, total } with a cache header gated on anonymous readability.
+ *
+ * Also routed as /aggrid/v0/grid/{pageid}/{token}/{index}/page for clients of AGGrid 0.8.0
+ * and earlier; the index is ignored (see {@see GridRowsHandler}).
  */
 class GridPageHandler extends SimpleHandler {
 
@@ -44,15 +49,15 @@ class GridPageHandler extends SimpleHandler {
 
 	/**
 	 * @param int $pageid Wiki page ID that owns the grid.
-	 * @param string $token Spec-hash cache token (opaque; carried for cache keying, not used for lookup).
-	 * @param int $index Zero-based index of the grid on the page.
+	 * @param string $token The grid's content key (sha1 of its query spec): the lookup and cache key.
+	 * @param int|null $index Positional index from the legacy route; ignored.
 	 * @return Response
 	 */
-	public function run( int $pageid, string $token, int $index ): Response {
+	public function run( int $pageid, string $token, ?int $index = null ): Response {
 		$title = $this->resolveTitleOrThrow( $pageid );
 		$this->assertCanRead( $title );
 
-		$source = $this->resolveSource( $pageid, $index, $title );
+		$source = $this->resolveSource( $pageid, $token, $title );
 		$dataSource = $this->resolveDataSource( $source, $title );
 
 		$params = $this->getValidatedParams();
@@ -72,7 +77,7 @@ class GridPageHandler extends SimpleHandler {
 			// re-reading the store — which, on a lazy-populate self-heal (issue #31), would
 			// miss the still-deferred write.
 			$page = $dataSource->getPage(
-				$pageid, $index, $offset, $sortModel, $filterModel, $size, $quickSearch, $source['spec']
+				$pageid, $token, $offset, $sortModel, $filterModel, $size, $quickSearch, $source['spec']
 			);
 		} catch ( RuntimeException ) {
 			// Do not leak the backend exception message or stack to the client.
@@ -112,10 +117,11 @@ class GridPageHandler extends SimpleHandler {
 				ParamValidator::PARAM_TYPE => 'string',
 				ParamValidator::PARAM_REQUIRED => true,
 			],
+			// Only in the legacy route's path; ignored (see the class doc).
 			'index' => [
 				self::PARAM_SOURCE => 'path',
 				ParamValidator::PARAM_TYPE => 'integer',
-				ParamValidator::PARAM_REQUIRED => true,
+				ParamValidator::PARAM_REQUIRED => false,
 			],
 			'offset' => [
 				self::PARAM_SOURCE => 'query',

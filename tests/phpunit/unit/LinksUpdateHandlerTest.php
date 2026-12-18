@@ -17,42 +17,64 @@ use MediaWikiUnitTestCase;
  */
 class LinksUpdateHandlerTest extends MediaWikiUnitTestCase {
 
-	public function testFlushesAllQueuedGridsToStore(): void {
-		$po = new ParserOutput();
-		$po->setExtensionData( GridRenderer::EXT_DATA_KEY . '0', [ 'rows' => [ [ 'a' => 1 ] ], 'hash' => 'h0' ] );
-		$po->setExtensionData( GridRenderer::EXT_DATA_KEY . '1', [ 'rows' => [ [ 'b' => 2 ] ], 'hash' => 'h1' ] );
+	private static function inline( array $rows ): array {
+		return [ 'rows' => $rows, 'hash' => GridRenderer::contentKey( $rows ) ];
+	}
 
+	private function linksUpdate( int $pageId, ParserOutput $po ): LinksUpdate {
 		$linksUpdate = $this->createMock( LinksUpdate::class );
-		$linksUpdate->method( 'getPageId' )->willReturn( 100 );
+		$linksUpdate->method( 'getPageId' )->willReturn( $pageId );
 		$linksUpdate->method( 'getParserOutput' )->willReturn( $po );
+		return $linksUpdate;
+	}
+
+	public function testFlushesAllQueuedGridsToStore(): void {
+		$a = self::inline( [ [ 'a' => 1 ] ] );
+		$b = self::inline( [ [ 'b' => 2 ] ] );
+		$po = new ParserOutput();
+		foreach ( [ $a, $b ] as $grid ) {
+			$po->appendExtensionData( GridRenderer::INLINE_KEYS, $grid['hash'] );
+			$po->setExtensionData( GridRenderer::INLINE_KEY_PREFIX . $grid['hash'], $grid );
+		}
 
 		$store = $this->createMock( GridDataStore::class );
 		$store->expects( $this->once() )->method( 'replaceForPage' )->with(
 			100,
-			[
-				0 => [ 'rows' => [ [ 'a' => 1 ] ], 'hash' => 'h0' ],
-				1 => [ 'rows' => [ [ 'b' => 2 ] ], 'hash' => 'h1' ],
-			]
+			[ $a['hash'] => $a, $b['hash'] => $b ]
 		);
 
 		$sourceStore = $this->createMock( SourceSpecStore::class );
 		$sourceStore->expects( $this->once() )->method( 'replaceForPage' )->with( 100, [] );
 
-		( new LinksUpdateHandler( $store, $sourceStore ) )->onLinksUpdateComplete( $linksUpdate, false );
+		( new LinksUpdateHandler( $store, $sourceStore ) )
+			->onLinksUpdateComplete( $this->linksUpdate( 100, $po ), false );
+	}
+
+	public function testFlushesGridsFromAnOlderCachedParse(): void {
+		// A links update can reuse a ParserOutput cached by AGGrid 0.8.0 or earlier.
+		$a = self::inline( [ [ 'a' => 1 ] ] );
+		$po = new ParserOutput();
+		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '0', $a );
+
+		$store = $this->createMock( GridDataStore::class );
+		$store->expects( $this->once() )->method( 'replaceForPage' )->with( 100, [ $a['hash'] => $a ] );
+
+		$sourceStore = $this->createMock( SourceSpecStore::class );
+		$sourceStore->expects( $this->once() )->method( 'replaceForPage' )->with( 100, [] );
+
+		( new LinksUpdateHandler( $store, $sourceStore ) )
+			->onLinksUpdateComplete( $this->linksUpdate( 100, $po ), false );
 	}
 
 	public function testNoGridsStillClearsThePage(): void {
-		$linksUpdate = $this->createMock( LinksUpdate::class );
-		$linksUpdate->method( 'getPageId' )->willReturn( 100 );
-		$linksUpdate->method( 'getParserOutput' )->willReturn( new ParserOutput() );
-
 		$store = $this->createMock( GridDataStore::class );
 		$store->expects( $this->once() )->method( 'replaceForPage' )->with( 100, [] );
 
 		$sourceStore = $this->createMock( SourceSpecStore::class );
 		$sourceStore->expects( $this->once() )->method( 'replaceForPage' )->with( 100, [] );
 
-		( new LinksUpdateHandler( $store, $sourceStore ) )->onLinksUpdateComplete( $linksUpdate, false );
+		( new LinksUpdateHandler( $store, $sourceStore ) )
+			->onLinksUpdateComplete( $this->linksUpdate( 100, new ParserOutput() ), false );
 	}
 
 	public function testSkipsPagesWithNoId(): void {
@@ -69,14 +91,12 @@ class LinksUpdateHandlerTest extends MediaWikiUnitTestCase {
 	}
 
 	public function testFlushesSourceGridsToSourceStore(): void {
-		$sourceGrid = [ 'source' => 'smw', 'spec' => [ 'query' => '[[Category:Foo]]' ], 'hash' => 'sh0' ];
+		$spec = [ 'query' => '[[Category:Foo]]' ];
+		$sourceGrid = [ 'source' => 'smw', 'spec' => $spec, 'hash' => GridRenderer::contentKey( $spec ) ];
 
 		$po = new ParserOutput();
-		$po->setExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0', $sourceGrid );
-
-		$linksUpdate = $this->createMock( LinksUpdate::class );
-		$linksUpdate->method( 'getPageId' )->willReturn( 200 );
-		$linksUpdate->method( 'getParserOutput' )->willReturn( $po );
+		$po->appendExtensionData( GridRenderer::SOURCE_KEYS, $sourceGrid['hash'] );
+		$po->setExtensionData( GridRenderer::SOURCE_KEY_PREFIX . $sourceGrid['hash'], $sourceGrid );
 
 		$store = $this->createMock( GridDataStore::class );
 		$store->expects( $this->once() )->method( 'replaceForPage' )->with( 200, [] );
@@ -84,9 +104,10 @@ class LinksUpdateHandlerTest extends MediaWikiUnitTestCase {
 		$sourceStore = $this->createMock( SourceSpecStore::class );
 		$sourceStore->expects( $this->once() )->method( 'replaceForPage' )->with(
 			200,
-			[ 0 => $sourceGrid ]
+			[ $sourceGrid['hash'] => $sourceGrid ]
 		);
 
-		( new LinksUpdateHandler( $store, $sourceStore ) )->onLinksUpdateComplete( $linksUpdate, false );
+		( new LinksUpdateHandler( $store, $sourceStore ) )
+			->onLinksUpdateComplete( $this->linksUpdate( 200, $po ), false );
 	}
 }

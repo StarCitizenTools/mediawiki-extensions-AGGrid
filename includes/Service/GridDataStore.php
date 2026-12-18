@@ -8,15 +8,21 @@ use MediaWiki\Extension\AGGrid\DataSource\DataSource;
 
 /**
  * Contract for reading and writing grid rows persisted for a page.
+ *
+ * Grids are addressed by content key (the sha1 of their rows, which is also the
+ * placeholder's token), so a page's grids form a set: identical grids share one
+ * entry, and a lookup never depends on the grid's position on the page.
  */
 interface GridDataStore extends DataSource {
 
 	/**
 	 * Replace all stored grids for a page. Implementations may no-op when the
-	 * incoming data is unchanged.
+	 * incoming set of content keys is unchanged.
 	 *
 	 * @param int $pageId
-	 * @param array $grids index => [ 'rows' => array, 'hash' => string(sha1 hex) ]
+	 * @param array $grids Grids as [ 'rows' => array, 'hash' => string(sha1 hex) ], keyed
+	 *   by content key (as GridRenderer::extractInlineGrids() returns them). Duplicate
+	 *   hashes are stored once.
 	 */
 	public function replaceForPage( int $pageId, array $grids ): void;
 
@@ -26,14 +32,4 @@ interface GridDataStore extends DataSource {
 	 * @param int $pageId
 	 */
 	public function deleteForPage( int $pageId ): void;
-
-	/**
-	 * Read a stored grid's rows together with their content hash (agd_hash), in one query.
-	 *
-	 * @param int $pageId
-	 * @param int $gridIndex
-	 * @return array{rows: array, hash: string}|null Null only when no row exists for the handle
-	 *   (a real zero-row grid returns rows => []).
-	 */
-	public function getRowsAndHash( int $pageId, int $gridIndex ): ?array;
 }

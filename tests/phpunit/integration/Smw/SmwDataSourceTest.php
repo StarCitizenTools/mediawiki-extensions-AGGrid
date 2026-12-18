@@ -46,6 +46,8 @@ use SMWDataValue as DataValue;
 class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 	private const PAGE_ID = 4242;
+	/** The grid's content key; the stubbed spec store ignores it. */
+	private const KEY = 'da39a3ee5e6b4b0d3255bfef95601890afd80709';
 	private const POP = 'Population';
 	private const CAPITAL = 'Capital';
 
@@ -213,7 +215,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		];
 		$source = $this->newDataSource( $this->queryResult( [ $row ], 42 ) );
 
-		$page = $source->getPage( self::PAGE_ID, 0, 0, [], [], 50 );
+		$page = $source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 50 );
 		$rows = $page->getRows();
 		$this->assertCount( 1, $rows );
 
@@ -240,7 +242,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		];
 		$source = $this->newDataSource( $this->queryResult( [ $row ] ) );
 
-		$rows = $source->getPage( self::PAGE_ID, 0, 0, [], [], 50 )->getRows();
+		$rows = $source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 50 )->getRows();
 		$this->assertSame( 'first', $rows[0][self::POP] );
 	}
 
@@ -250,7 +252,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		];
 		$source = $this->newDataSource( $this->queryResult( [ $row ] ) );
 
-		$rows = $source->getPage( self::PAGE_ID, 0, 0, [], [], 50 )->getRows();
+		$rows = $source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 50 )->getRows();
 		$this->assertArrayNotHasKey( self::POP, $rows[0] );
 	}
 
@@ -268,7 +270,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			75,
 			[ [ 'colId' => self::POP, 'sort' => 'desc' ] ],
 			[],
@@ -300,7 +302,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[ [ 'colId' => 'Pop', 'sort' => 'asc' ] ],
 			[],
@@ -328,7 +330,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( [] ), $spec, $captured );
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 25 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 25 );
 
 		$this->assertSame(
 			[ self::POP => 'DESC', '' => 'ASC' ],
@@ -349,7 +351,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[ [ 'colId' => self::CAPITAL, 'sort' => 'asc' ] ],
 			[],
@@ -374,7 +376,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( [] ), $spec, $captured );
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 25 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 25 );
 
 		$this->assertSame(
 			[ 'Has_population' => 'DESC', '' => 'ASC' ],
@@ -393,7 +395,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( [] ), $spec, $captured );
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 25 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 25 );
 
 		$this->assertSame(
 			[ '' => 'DESC' ],
@@ -406,7 +408,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( [] ), null, $captured );
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 25 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 25 );
 
 		$this->assertSame(
 			[ '' => 'ASC' ],
@@ -427,7 +429,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$all = null;
 		$source = $this->newDataSource( $this->queryResult( [] ), $spec, $captured, 50, $all );
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 25 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 25 );
 
 		$this->assertCount( 2, $all, 'one page query, one count query' );
 		$this->assertSame( Query::MODE_COUNT, $all[1]->getQueryMode() );
@@ -454,7 +456,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		// builds a Description independent of whether the test wiki knows the property.
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[],
 			[ 'Pop' => [ 'values' => [ '1000' ] ] ],
@@ -490,7 +492,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( $rows ), $spec, $captured );
 
-		$result = $source->getColumnValues( self::PAGE_ID, 0, 'Pop' );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, 'Pop' );
 
 		$labels = array_map(
 			static fn ( $pr ): string => $pr->getLabel(),
@@ -507,7 +509,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 	public function testGetPageReturnsTotalFromCountQuery(): void {
 		$source = $this->newDataSource( $this->queryResult( [], 318 ) );
 
-		$page = $source->getPage( self::PAGE_ID, 0, 0, [], [], 25 );
+		$page = $source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 25 );
 		$this->assertSame( 318, $page->getTotal() );
 	}
 
@@ -523,7 +525,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		// base description gets ANDed with the filter via a Conjunction.
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[],
 			[ self::CAPITAL => [ 'values' => [ 'Berlin' ] ] ],
@@ -541,7 +543,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 			$captured
 		);
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 50 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 50 );
 
 		$this->assertInstanceOf( Description::class, $captured->getDescription() );
 		$this->assertNotInstanceOf(
@@ -562,7 +564,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$this->expectException( SmwQueryException::class );
 		$this->expectExceptionMessage( 'broken condition; bad sort' );
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 50 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 50 );
 	}
 
 	public function testUnknownGridThrows(): void {
@@ -574,7 +576,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		);
 
 		$this->expectExceptionMessage( 'no SMW source spec' );
-		$source->getPage( 999, 0, 0, [], [], 10 );
+		$source->getPage( 999, self::KEY, 0, [], [], 10 );
 	}
 
 	// -------------------------------------------------------------------------
@@ -589,7 +591,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		];
 		$source = $this->newDataSource( $this->queryResult( $rows ) );
 
-		$result = $source->getColumnValues( self::PAGE_ID, 0, self::POP );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, self::POP );
 
 		$this->assertSame(
 			[
@@ -608,7 +610,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		];
 		$source = $this->newDataSource( $this->queryResult( $rows ), null, $unused, 2 );
 
-		$result = $source->getColumnValues( self::PAGE_ID, 0, self::POP );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, self::POP );
 		$this->assertTrue( $result['partial'], 'row count reaching maxValues marks the list partial' );
 	}
 
@@ -618,7 +620,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		];
 		$source = $this->newDataSource( $this->queryResult( $rows ) );
 
-		$result = $source->getColumnValues( self::PAGE_ID, 0, self::CAPITAL );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, self::CAPITAL );
 		$this->assertSame( [ [ 'key' => 'Paris', 'label' => 'Paris' ] ], $result['values'] );
 	}
 
@@ -638,7 +640,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		];
 		$source = $this->newDataSource( $this->queryResult( $rows ) );
 
-		$result = $source->getColumnValues( self::PAGE_ID, 0, self::POP );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, self::POP );
 
 		$this->assertSame(
 			[
@@ -670,7 +672,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[],
 			[ 'Name' => [ 'values' => [ 'Origin Jumpworks' ] ] ],
@@ -697,7 +699,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[],
 			[ 'Name' => [ 'values' => [ 'Origin Jumpworks' ], 'exclude' => true ] ],
@@ -723,7 +725,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[],
 			[ 'Name' => [ 'values' => [ 'Origin Jumpworks' ] ] ],
@@ -747,7 +749,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[ [ 'colId' => 'Name', 'sort' => 'asc' ] ],
 			[],
@@ -772,7 +774,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( $rows ), $this->facetSpec(), $captured );
 
-		$result = $source->getColumnValues( self::PAGE_ID, 0, 'Name' );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, 'Name' );
 
 		$labels = array_map(
 			static fn ( $pr ): string => $pr->getLabel(),
@@ -794,7 +796,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'undeclared column' );
-		$source->getColumnValues( self::PAGE_ID, 0, 'Some arbitrary property' );
+		$source->getColumnValues( self::PAGE_ID, self::KEY, 'Some arbitrary property' );
 	}
 
 	public function testGetPageUndeclaredFilterFieldThrows(): void {
@@ -803,7 +805,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'undeclared column' );
 		$source->getPage(
-			self::PAGE_ID, 0, 0, [], [ 'Nope' => [ 'values' => [ 'x' ] ] ], 25
+			self::PAGE_ID, self::KEY, 0, [], [ 'Nope' => [ 'values' => [ 'x' ] ] ], 25
 		);
 	}
 
@@ -813,7 +815,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'undeclared column' );
 		$source->getPage(
-			self::PAGE_ID, 0, 0, [ [ 'colId' => 'Nope', 'sort' => 'asc' ] ], [], 25
+			self::PAGE_ID, self::KEY, 0, [ [ 'colId' => 'Nope', 'sort' => 'asc' ] ], [], 25
 		);
 	}
 
@@ -835,7 +837,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( $rows ), $spec, $captured );
 
-		$result = $source->getColumnValues( self::PAGE_ID, 0, 'Pop' );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, 'Pop' );
 
 		$labels = array_map(
 			static fn ( $pr ): string => $pr->getLabel(),
@@ -853,7 +855,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( [] ), null, $captured );
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 50, 'berlin' );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 50, 'berlin' );
 
 		$this->assertInstanceOf( Conjunction::class, $captured->getDescription() );
 		$this->assertStringContainsString(
@@ -870,7 +872,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 			$this->queryResult( [] ), null, $captured, 50, $allCaptured
 		);
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 50, 'berlin' );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 50, 'berlin' );
 
 		$this->assertCount( 2, $allCaptured, 'getPage issues a data query then a count query' );
 		$this->assertStringContainsString(
@@ -886,7 +888,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$source->getPage(
 			self::PAGE_ID,
-			0,
+			self::KEY,
 			0,
 			[],
 			[ self::CAPITAL => [ 'values' => [ 'Berlin' ] ] ],
@@ -904,7 +906,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( $this->queryResult( [] ), null, $captured );
 
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 50, '   ' );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 50, '   ' );
 
 		$this->assertNotInstanceOf(
 			Conjunction::class,

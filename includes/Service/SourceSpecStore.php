@@ -17,26 +17,29 @@ class SourceSpecStore {
 	) {
 	}
 
+	/**
+	 * Replace all stored specs for a page; a no-op when the set of content keys is
+	 * unchanged.
+	 *
+	 * @param int $pageId
+	 * @param array $grids Grids as [ 'source' => string, 'spec' => array, 'hash' => string ],
+	 *   keyed by content key (as GridRenderer::extractSourceGrids() returns them).
+	 *   Duplicate hashes are stored once.
+	 */
 	public function replaceForPage( int $pageId, array $grids ): void {
 		$dbw = $this->dbProvider->getPrimaryDatabase();
 
-		$existing = [];
-		$res = $dbw->newSelectQueryBuilder()
-			->select( [ 'ags_grid_index', 'ags_hash' ] )
-			->from( 'aggrid_source' )
-			->where( [ 'ags_page_id' => $pageId ] )
-			->caller( __METHOD__ )->fetchResultSet();
-		foreach ( $res as $row ) {
-			$existing[(int)$row->ags_grid_index] = (string)$row->ags_hash;
+		$byHash = [];
+		foreach ( $grids as $grid ) {
+			$byHash[(string)$grid['hash']] ??= $grid;
 		}
 
-		$incoming = [];
-		foreach ( $grids as $index => $grid ) {
-			$incoming[(int)$index] = $grid['hash'];
-		}
-		ksort( $existing );
-		ksort( $incoming );
-		if ( $existing === $incoming ) {
+		$existing = $dbw->newSelectQueryBuilder()
+			->select( 'ags_hash' )
+			->from( 'aggrid_source' )
+			->where( [ 'ags_page_id' => $pageId ] )
+			->caller( __METHOD__ )->fetchFieldValues();
+		if ( !ContentKeySet::differs( $existing, array_keys( $byHash ) ) ) {
 			return;
 		}
 
@@ -45,22 +48,25 @@ class SourceSpecStore {
 			->where( [ 'ags_page_id' => $pageId ] )
 			->caller( __METHOD__ )->execute();
 
-		if ( !$grids ) {
+		if ( !$byHash ) {
 			return;
 		}
 
 		$rows = [];
-		foreach ( $grids as $index => $grid ) {
+		// ags_grid_index is an ordinal among the page's distinct grids, kept unique for
+		// the primary key; lookups go by ags_hash.
+		$ordinal = 0;
+		foreach ( $byHash as $hash => $grid ) {
 			$specJson = json_encode( $grid['spec'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 			if ( $specJson === false ) {
 				throw new RuntimeException( 'AGGrid: failed to JSON-encode spec for page ' . $pageId );
 			}
 			$rows[] = [
 				'ags_page_id' => $pageId,
-				'ags_grid_index' => (int)$index,
+				'ags_grid_index' => $ordinal++,
 				'ags_source' => $grid['source'],
 				'ags_spec' => $specJson,
-				'ags_hash' => $grid['hash'],
+				'ags_hash' => (string)$hash,
 			];
 		}
 		$dbw->newInsertQueryBuilder()
@@ -77,12 +83,21 @@ class SourceSpecStore {
 			->caller( __METHOD__ )->execute();
 	}
 
-	public function getSource( int $pageId, int $gridIndex ): ?array {
+	/**
+	 * Read a stored spec by the grid's content key (the handle's token). Matches on
+	 * ags_hash, so it also finds specs stored by AGGrid 0.8.0 and earlier.
+	 *
+	 * @param int $pageId
+	 * @param string $key
+	 * @return array{source: string, spec: array}|null
+	 */
+	public function getSource( int $pageId, string $key ): ?array {
 		$row = $this->dbProvider->getReplicaDatabase()
 			->newSelectQueryBuilder()
 			->select( [ 'ags_source', 'ags_spec' ] )
 			->from( 'aggrid_source' )
-			->where( [ 'ags_page_id' => $pageId, 'ags_grid_index' => $gridIndex ] )
+			->where( [ 'ags_page_id' => $pageId, 'ags_hash' => $key ] )
+			->limit( 1 )
 			->caller( __METHOD__ )->fetchRow();
 
 		if ( $row === false ) {

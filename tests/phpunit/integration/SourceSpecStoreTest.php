@@ -4,6 +4,7 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\AGGrid\Tests\Integration;
 
+use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWikiIntegrationTestCase;
 use Wikimedia\Rdbms\IMaintainableDatabase;
@@ -29,68 +30,105 @@ class SourceSpecStoreTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function grid( string $source, array $spec ): array {
-		return [ 'source' => $source, 'spec' => $spec, 'hash' => sha1( (string)json_encode( $spec ) ) ];
+		return [ 'source' => $source, 'spec' => $spec, 'hash' => GridRenderer::contentKey( $spec ) ];
 	}
 
-	public function testReplaceAndRead(): void {
+	/** @param array[] $grids */
+	private function keyed( array $grids ): array {
+		return array_column( $grids, null, 'hash' );
+	}
+
+	private function storedIndices( int $pageId ): array {
+		return array_map( 'intval', $this->getDb()->newSelectQueryBuilder()
+			->select( 'ags_grid_index' )
+			->from( 'aggrid_source' )->where( [ 'ags_page_id' => $pageId ] )
+			->orderBy( 'ags_grid_index' )
+			->caller( __METHOD__ )->fetchFieldValues() );
+	}
+
+	public function testReplaceAndReadByContentKey(): void {
 		$store = $this->store();
-		$spec = [ 'query' => '[[Category:Foo]]', 'printouts' => [ 'Name' ] ];
-		$store->replaceForPage( 100, [ 0 => $this->grid( 'smw', $spec ) ] );
+		$foo = $this->grid( 'smw', [ 'query' => '[[Category:Foo]]', 'printouts' => [ 'Name' ] ] );
+		$bar = $this->grid( 'bucket', [ 'bucket' => 'bar' ] );
+		$store->replaceForPage( 100, $this->keyed( [ $foo, $bar ] ) );
 
-		$result = $store->getSource( 100, 0 );
-		$this->assertIsArray( $result );
-		$this->assertSame( 'smw', $result['source'] );
-		$this->assertSame( $spec, $result['spec'] );
+		$this->assertSame( [ 'source' => 'smw', 'spec' => $foo['spec'] ], $store->getSource( 100, $foo['hash'] ) );
+		$this->assertSame( [ 'source' => 'bucket', 'spec' => $bar['spec'] ], $store->getSource( 100, $bar['hash'] ) );
+		$this->assertNull( $store->getSource( 100, sha1( 'unknown' ) ), 'unknown key → null' );
+		$this->assertNull( $store->getSource( 999, $foo['hash'] ), 'unknown page → null' );
+	}
 
-		$this->assertNull( $store->getSource( 100, 1 ), 'unknown index → null' );
-		$this->assertNull( $store->getSource( 999, 0 ), 'unknown page → null' );
+	public function testIdenticalSpecsAreStoredOnce(): void {
+		$foo = $this->grid( 'smw', [ 'query' => '[[Category:Foo]]' ] );
+		$this->store()->replaceForPage( 100, [ $foo, $foo ] );
+
+		$this->assertSame( [ 0 ], $this->storedIndices( 100 ) );
 	}
 
 	public function testUnchangedReplaceIsNoOp(): void {
 		$store = $this->store();
 		$spec = [ 'query' => '[[Category:Foo]]' ];
-		$grids = [ 0 => $this->grid( 'smw', $spec ) ];
-		$store->replaceForPage( 100, $grids );
+		$store->replaceForPage( 100, $this->keyed( [ $this->grid( 'smw', $spec ) ] ) );
 
 		// Call again with same hash but different spec content — if hash-skip works,
 		// the original spec should still be returned (no rewrite occurred).
-		$differentSpec = [ 'query' => '[[Category:Bar]]' ];
-		$sameHashGrid = [
+		$hash = GridRenderer::contentKey( $spec );
+		$store->replaceForPage( 100, [ $hash => [
 			'source' => 'smw',
-			'spec' => $differentSpec,
-			'hash' => sha1( (string)json_encode( $spec ) ),
-		];
-		$store->replaceForPage( 100, [ 0 => $sameHashGrid ] );
+			'spec' => [ 'query' => '[[Category:Bar]]' ],
+			'hash' => $hash,
+		] ] );
 
-		$result = $store->getSource( 100, 0 );
+		$result = $store->getSource( 100, $hash );
 		$this->assertIsArray( $result );
 		$this->assertSame( $spec, $result['spec'], 'Original spec preserved — write was skipped' );
 	}
 
 	public function testDeleteForPage(): void {
 		$store = $this->store();
-		$store->replaceForPage( 100, [ 0 => $this->grid( 'smw', [ 'query' => '[[Category:Foo]]' ] ) ] );
+		$foo = $this->grid( 'smw', [ 'query' => '[[Category:Foo]]' ] );
+		$store->replaceForPage( 100, $this->keyed( [ $foo ] ) );
 		$store->deleteForPage( 100 );
 
-		$this->assertNull( $store->getSource( 100, 0 ) );
+		$this->assertNull( $store->getSource( 100, $foo['hash'] ) );
 	}
 
 	public function testReplaceWithNewData(): void {
 		$store = $this->store();
-		$store->replaceForPage( 100, [ 0 => $this->grid( 'smw', [ 'query' => '[[Category:Old]]' ] ) ] );
-		$newSpec = [ 'query' => '[[Category:New]]' ];
-		$store->replaceForPage( 100, [ 0 => $this->grid( 'smw', $newSpec ) ] );
+		$old = $this->grid( 'smw', [ 'query' => '[[Category:Old]]' ] );
+		$new = $this->grid( 'smw', [ 'query' => '[[Category:New]]' ] );
+		$store->replaceForPage( 100, $this->keyed( [ $old ] ) );
+		$store->replaceForPage( 100, $this->keyed( [ $new ] ) );
 
-		$result = $store->getSource( 100, 0 );
-		$this->assertIsArray( $result );
-		$this->assertSame( $newSpec, $result['spec'] );
+		$this->assertSame( $new['spec'], $store->getSource( 100, $new['hash'] )['spec'] );
+		$this->assertNull( $store->getSource( 100, $old['hash'] ) );
 	}
 
 	public function testReplaceEmptyGridsDeletesRows(): void {
 		$store = $this->store();
-		$store->replaceForPage( 100, [ 0 => $this->grid( 'smw', [ 'query' => '[[Category:Foo]]' ] ) ] );
+		$foo = $this->grid( 'smw', [ 'query' => '[[Category:Foo]]' ] );
+		$store->replaceForPage( 100, $this->keyed( [ $foo ] ) );
 		$store->replaceForPage( 100, [] );
 
-		$this->assertNull( $store->getSource( 100, 0 ) );
+		$this->assertNull( $store->getSource( 100, $foo['hash'] ) );
+	}
+
+	public function testReadsSpecsStoredInThePositionalLayout(): void {
+		// AGGrid 0.8.0 and earlier keyed rows by grid position; ags_hash held the same key.
+		$foo = $this->grid( 'smw', [ 'query' => '[[Category:Foo]]' ] );
+		$this->getDb()->newInsertQueryBuilder()->insertInto( 'aggrid_source' )->rows( [
+			[
+				'ags_page_id' => 100,
+				'ags_grid_index' => 3,
+				'ags_source' => 'smw',
+				'ags_spec' => json_encode( $foo['spec'] ),
+				'ags_hash' => $foo['hash'],
+			],
+		] )->caller( __METHOD__ )->execute();
+
+		$this->assertSame(
+			[ 'source' => 'smw', 'spec' => $foo['spec'] ],
+			$this->store()->getSource( 100, $foo['hash'] )
+		);
 	}
 }
