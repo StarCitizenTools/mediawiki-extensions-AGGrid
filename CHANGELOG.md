@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.8.1](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/compare/v0.8.0...v0.8.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* key per-grid storage by content hash so every grid survives Parsoid ([#118](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/118)) ([a264949](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/a264949d2460ac59291e2ff1ce8802304a9e556a))
+* strip grid options that AG Grid runs as JavaScript ([694ebad](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/694ebadad58cbdd5fd578e19565705db6eb33585))
+* use Bucket's current namespaces for BucketQuery and BucketException ([#120](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/120)) ([fad673f](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/fad673fcf3fcbfb8ef29ba6b0c53541203eceabe))
+
 ## [0.8.0](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/compare/v0.7.0...v0.8.0) (2026-12-17)
 
 
