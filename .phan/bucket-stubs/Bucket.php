@@ -9,28 +9,38 @@
 // second time and collide with the real Bucket source on a dev box that has it installed.
 // `.phan/config.php` adds this directory only on the no-Bucket branch.
 
-namespace MediaWiki\Extension\Bucket;
+// Namespaces follow Bucket's layout since its commit 0a005ff (November 2026), which moved
+// the query classes to Query\ and the exceptions to Exception\.
 
-class Bucket {
-	public static function runSelect( array $userInput, ?\MediaWiki\Title\Title $title ): array {
-		return [];
+namespace MediaWiki\Extension\Bucket {
+
+	class Bucket {
+		public static function runSelect( array $userInput, ?\MediaWiki\Title\Title $title ): array {
+			return [];
+		}
+	}
+
+	class BucketDatabase {
+		public static function getDB(): \Wikimedia\Rdbms\IMaintainableDatabase {
+			throw new \LogicException( 'stub' );
+		}
 	}
 }
 
-class BucketQuery {
-	public function __construct( array $data ) {
-	}
+namespace MediaWiki\Extension\Bucket\Query {
 
-	public function getSelectQueryBuilder(): \Wikimedia\Rdbms\SelectQueryBuilder {
-		throw new \LogicException( 'stub' );
-	}
-}
+	class BucketQuery {
+		public function __construct( array $data ) {
+		}
 
-class BucketDatabase {
-	public static function getDB(): \Wikimedia\Rdbms\IMaintainableDatabase {
-		throw new \LogicException( 'stub' );
+		public function getSelectQueryBuilder(): \Wikimedia\Rdbms\SelectQueryBuilder {
+			throw new \LogicException( 'stub' );
+		}
 	}
 }
 
-class BucketException extends \LogicException {
+namespace MediaWiki\Extension\Bucket\Exception {
+
+	class BucketException extends \LogicException {
+	}
 }

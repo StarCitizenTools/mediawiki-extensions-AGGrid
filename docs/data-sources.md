@@ -19,7 +19,10 @@ mw.ext.aggrid.render{
 > When `source` is present, any `columnDefs` / `rowData` you also pass are **ignored** — the
 > grid is built entirely from the query. Each backend needs its extension installed: `'smw'`
 > requires [Semantic MediaWiki](https://www.semantic-mediawiki.org/), `'bucket'` requires
-> [Bucket](https://www.mediawiki.org/wiki/Extension:Bucket).
+> [Bucket](https://www.mediawiki.org/wiki/Extension:Bucket) at commit
+> [`0a005ff`](https://github.com/weirdgloop/mediawiki-extensions-Bucket/commit/0a005ff3ad6244a0cb598409a8e01db43d0c02e4)
+> (30 November 2026) or later, where its query and exception classes live in their current
+> namespaces.
 
 ## The `source` descriptor
 
