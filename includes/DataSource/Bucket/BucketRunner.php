@@ -6,8 +6,8 @@ namespace MediaWiki\Extension\AGGrid\DataSource\Bucket;
 
 use MediaWiki\Config\ConfigException;
 use MediaWiki\Extension\Bucket\Bucket;
-use MediaWiki\Extension\Bucket\BucketException;
-use MediaWiki\Extension\Bucket\BucketQuery;
+use MediaWiki\Extension\Bucket\Exception\BucketException;
+use MediaWiki\Extension\Bucket\Query\BucketQuery;
 
 /**
  * Thin adapter over Bucket's query API. Isolates the (static) coupling to the Bucket

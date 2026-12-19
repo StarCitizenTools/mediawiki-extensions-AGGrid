@@ -8,9 +8,8 @@ use MediaWiki\Extension\AGGrid\DataSource\Bucket\BucketSchemaReader;
 use MediaWikiUnitTestCase;
 
 /**
- * Covers the pure schema-JSON parsing. The DB read in getFields() is exercised
- * end-to-end against the seeded buckets (Task 8); it cannot run under PHPUnit's
- * cloned test DB because Bucket uses a separate restricted DB connection.
+ * Covers the pure schema-JSON parsing. The DB read in getFields() runs against the
+ * installed Bucket extension in BucketSchemaReaderIntegrationTest.
  *
  * @covers \MediaWiki\Extension\AGGrid\DataSource\Bucket\BucketSchemaReader
  */

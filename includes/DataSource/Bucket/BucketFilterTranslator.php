@@ -13,7 +13,7 @@ use MediaWiki\Extension\AGGrid\DataSource\FilterOperator;
  * - toOperands() maps a filterModel (keyed by colId) to a list of Bucket `where`
  *   operands that the data source ANDs onto the base query. Each operand is either a
  *   comparison `[ field, op, value ]` or a group `[ 'op' => 'AND'|'OR', 'operands' => […] ]`,
- *   matching the structure {@see \MediaWiki\Extension\Bucket\BucketQuery} parses.
+ *   matching the structure {@see \MediaWiki\Extension\Bucket\Query\BucketQuery} parses.
  * - toOrderBy() maps a sortModel to Bucket's single-column `{ fieldName, direction }`.
  *
  * Bucket's query language has only the comparison operators `= != >= <= > <` (no LIKE),
