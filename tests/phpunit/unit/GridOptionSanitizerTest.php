@@ -66,10 +66,50 @@ class GridOptionSanitizerTest extends MediaWikiUnitTestCase {
 		], $out );
 	}
 
+	public function testStripsExpressionOptionsAtEveryLevel(): void {
+		// AG Grid compiles these from a string into a function; from Lua they are only ever strings.
+		$expr = 'window.pwned = 1';
+		$out = GridOptionSanitizer::strip( [
+			'pagination' => true,
+			'enableCellExpressions' => true,
+			'rowClassRules' => [ 'red' => $expr ],
+			'defaultColDef' => [ 'sortable' => true, 'valueGetter' => $expr ],
+			'columnTypes' => [ 'money' => [ 'width' => 90, 'valueFormatter' => $expr ] ],
+			'columnDefs' => [
+				[
+					'field' => 'a',
+					'valueGetter' => $expr,
+					'valueFormatter' => $expr,
+					'valueParser' => $expr,
+					'valueSetter' => $expr,
+					'filterValueGetter' => $expr,
+					'headerValueGetter' => $expr,
+					'cellClassRules' => [ 'red' => $expr ],
+				],
+				[
+					'headerName' => 'Group',
+					'headerValueGetter' => $expr,
+					'children' => [ [ 'field' => 'b', 'valueGetter' => $expr ] ],
+				],
+			],
+		] );
+		$this->assertSame( [
+			'pagination' => true,
+			'defaultColDef' => [ 'sortable' => true ],
+			'columnTypes' => [ 'money' => [ 'width' => 90 ] ],
+			'columnDefs' => [
+				[ 'field' => 'a' ],
+				[ 'headerName' => 'Group', 'children' => [ [ 'field' => 'b' ] ] ],
+			],
+		], $out );
+	}
+
 	public function testLeavesRowDataUntouched(): void {
-		// A cell field may share a stripped name; rowData is data, not markup.
+		// A cell field may share a stripped name, and a cell may start with "="; rowData is
+		// data, not markup or code (enableCellExpressions, which would run it, is stripped).
 		$rowData = [
 			[ 'template' => 'Standard', 'icons' => 'none', 'overlayNoRowsTemplate' => 'x' ],
+			[ 'valueGetter' => 'data.a', 'note' => '=1+1' ],
 		];
 		$out = GridOptionSanitizer::strip( [ 'columnDefs' => [], 'rowData' => $rowData ] );
 		$this->assertSame( $rowData, $out['rowData'] );

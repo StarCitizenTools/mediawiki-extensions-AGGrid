@@ -98,6 +98,33 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( 'Standard', $decoded['rowData'][0]['template'], 'cell data kept' );
 	}
 
+	public function testStripsExpressionOptionsFromThePlaceholder(): void {
+		$po = new ParserOutput();
+		$html = $this->getRenderer()->render( [
+			'columnDefs' => [ [ 'field' => 'name', 'valueGetter' => 'window.pwned = 1' ] ],
+			'rowData' => [ [ 'name' => '=window.pwned = 1' ] ],
+			'enableCellExpressions' => true,
+			'rowClassRules' => [ 'red' => 'window.pwned = 1' ],
+		], $po, 7, 42, false );
+
+		$this->assertStringNotContainsString( 'pwned', $html );
+		$decoded = $this->decodeOptions( $html );
+		$this->assertSame( [ [ 'field' => 'name' ] ], $decoded['columnDefs'] );
+		$this->assertArrayNotHasKey( 'enableCellExpressions', $decoded );
+		$this->assertArrayNotHasKey( 'rowClassRules', $decoded );
+	}
+
+	public function testStripsExpressionOptionsFromASourcePlaceholder(): void {
+		$html = $this->getRenderer()->renderSource(
+			[ 'columnDefs' => [ [ 'field' => 'name', 'valueFormatter' => 'window.pwned = 1' ] ] ],
+			[ 'query' => '[[Category:Ships]]' ],
+			new ParserOutput(), 7, 42, false
+		);
+
+		$this->assertStringNotContainsString( 'pwned', $html );
+		$this->assertSame( [ [ 'field' => 'name' ] ], $this->decodeOptions( $html )['columnDefs'] );
+	}
+
 	public function testDistinctGridsGetDistinctKeys(): void {
 		$po = new ParserOutput();
 		$aurora = $this->renderInline( 'Aurora', $po );

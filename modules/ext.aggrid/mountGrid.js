@@ -18,21 +18,30 @@ const BLOCK_SIZE = 50;
 const INIT_CLASS = 'ext-aggrid--init';
 
 // Mirror of GridOptionSanitizer.php, for pages still served from the parser cache (their
-// stored HTML predates the fix). Keep both lists in step when the AG Grid bundle is bumped.
+// stored HTML predates the fix). Keep the lists in step with it, and re-check both when the
+// AG Grid bundle is bumped.
+// Options AG Grid renders as HTML.
 const HTML_OPTION_KEYS = [ 'overlayNoRowsTemplate', 'overlayLoadingTemplate', 'icons', 'template' ];
+// Options AG Grid compiles from a string expression into a function; from wikitext they can
+// only carry such a string. enableCellExpressions makes it evaluate "="-prefixed cell values.
+const EXPRESSION_OPTION_KEYS = [
+	'valueGetter', 'valueFormatter', 'valueParser', 'valueSetter', 'filterValueGetter',
+	'headerValueGetter', 'cellClassRules', 'rowClassRules', 'enableCellExpressions'
+];
+const UNSAFE_OPTION_KEYS = HTML_OPTION_KEYS.concat( EXPRESSION_OPTION_KEYS );
 
 /**
- * Recursively remove the HTML-string option keys, leaving rowData untouched.
+ * Recursively remove the HTML-string and expression option keys, leaving rowData untouched.
  *
  * @param {Object} options
  * @return {Object} options, mutated in place.
  */
-function stripHtmlOptions( options ) {
-	HTML_OPTION_KEYS.forEach( ( key ) => delete options[ key ] );
+function stripUnsafeOptions( options ) {
+	UNSAFE_OPTION_KEYS.forEach( ( key ) => delete options[ key ] );
 	Object.keys( options ).forEach( ( key ) => {
 		const value = options[ key ];
 		if ( key !== 'rowData' && value && typeof value === 'object' ) {
-			stripHtmlOptions( value );
+			stripUnsafeOptions( value );
 		}
 	} );
 	return options;
@@ -50,7 +59,7 @@ function parseConfig( el ) {
 		return null;
 	}
 	try {
-		return stripHtmlOptions( JSON.parse( raw ) );
+		return stripUnsafeOptions( JSON.parse( raw ) );
 	} catch ( e ) {
 		mw.log.error( '[ext.aggrid] Failed to parse grid config', e );
 		return null;

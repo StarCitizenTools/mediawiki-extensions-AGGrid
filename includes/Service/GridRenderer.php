@@ -223,7 +223,8 @@ final class GridRenderer {
 	 * @return string
 	 */
 	private function buildPlaceholder( array $viewConfig, ?array $handle, ?string $source ): string {
-		// Remove options AG Grid renders as HTML — a wikitext author must not inject markup.
+		// Remove options AG Grid renders as HTML or runs as JavaScript — a wikitext author
+		// must not inject markup or script.
 		$viewConfig = GridOptionSanitizer::strip( $viewConfig );
 		$json = json_encode( $viewConfig, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 		return $this->templateParser->processTemplate( 'grid', [

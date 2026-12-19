@@ -51,6 +51,38 @@ describe( 'parseConfig', () => {
 		} ) );
 		expect( parseConfig( el ).rowData ).toEqual( [ { template: 'Standard', icons: 'none' } ] );
 	} );
+
+	it( 'strips the options AG Grid would evaluate as an expression', () => {
+		// Mirrors the server-side strip, for parser-cached pages. expressions.bundle.test.js
+		// checks the result against the real bundle.
+		const expr = 'window.pwned = 1';
+		const el = makeEl( JSON.stringify( {
+			enableCellExpressions: true,
+			rowClassRules: { red: expr },
+			defaultColDef: { sortable: true, valueGetter: expr },
+			columnTypes: { money: { width: 90, valueFormatter: expr } },
+			columnDefs: [
+				{
+					field: 'a',
+					valueGetter: expr,
+					valueFormatter: expr,
+					valueParser: expr,
+					valueSetter: expr,
+					filterValueGetter: expr,
+					headerValueGetter: expr,
+					cellClassRules: { red: expr }
+				},
+				{ headerName: 'G', headerValueGetter: expr, children: [ { field: 'b', valueGetter: expr } ] }
+			],
+			rowData: [ { a: '=1+1', valueGetter: 'data.a' } ]
+		} ) );
+		expect( parseConfig( el ) ).toEqual( {
+			defaultColDef: { sortable: true },
+			columnTypes: { money: { width: 90 } },
+			columnDefs: [ { field: 'a' }, { headerName: 'G', children: [ { field: 'b' } ] } ],
+			rowData: [ { a: '=1+1', valueGetter: 'data.a' } ]
+		} );
+	} );
 } );
 
 describe( 'mountGrid', () => {

@@ -41,6 +41,12 @@ reach for a function has a serialisable alternative:
 | `valueFormatter` to format a number/date | a [`format` spec](formatting.md) |
 | a custom `cellRenderer` / `filter` / `comparator` | a [JavaScript component](extending-column-types.md), referenced from Lua by name |
 
+AG Grid also accepts some of these options as a string expression, such as
+`valueGetter = 'data.price * 2'`, and runs it as JavaScript in the reader's browser. AGGrid removes
+those options (`valueGetter`, `valueFormatter`, `valueParser`, `valueSetter`, `filterValueGetter`,
+`headerValueGetter`, `cellClassRules`, `rowClassRules`) along with `enableCellExpressions`, so a
+string there has no effect.
+
 ## Pagination
 
 `pagination = true` turns on AG Grid's native pager; tune it with the standard AG Grid pagination
