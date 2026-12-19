@@ -9,6 +9,7 @@ use MediaWiki\Extension\AGGrid\DataSource\BackendDataSource;
 use MediaWiki\Extension\AGGrid\DataSource\BackendRegistry;
 use MediaWiki\Extension\AGGrid\DataSource\CachePolicy;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
+use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWiki\Permissions\PermissionManager;
 use MediaWiki\Rest\LocalizedHttpException;
@@ -24,7 +25,7 @@ use Wikimedia\Message\MessageValue;
  * Both {@see GridPageHandler} and {@see GridValuesHandler} need to:
  *  1. Resolve a Title from a page ID (404 on miss).
  *  2. Assert the requester can read it (403).
- *  3. Load the stored source spec by (pageId, index) (404 on null).
+ *  3. Load the stored source spec by (pageId, content key) (404 on null).
  *  4. Resolve the BackendDataSource from the registry (404 on unknown type).
  *  5. Set the Cache-Control header based on anonymous readability.
  *
@@ -68,23 +69,31 @@ trait BackendHandlerTrait {
 	}
 
 	/**
-	 * Load the stored source spec for (pageId, index), throwing 404 on null.
+	 * Load the stored source spec for (pageId, token), throwing 404 on null.
+	 *
+	 * The token is the grid's content key (the sha1 of its query spec). It is the only
+	 * lookup key: the positional index the legacy route carries is ignored, because old
+	 * placeholders hold the same spec-hash token.
 	 *
 	 * @return array The spec array from SourceSpecStore::getSource().
 	 */
-	private function resolveSource( int $pageid, int $index, Title $title ): array {
+	private function resolveSource( int $pageid, string $token, Title $title ): array {
 		/** @var SourceSpecStore $specStore */
-		$source = $this->specStore->getSource( $pageid, $index );
-		if ( $source === null ) {
-			// Store miss: a backend grid added via a transcluded template (no per-page
-			// edit) was never flushed to aggrid_source — see issue #31. Repopulate from
-			// the page's current parse and use the queued spec for this request.
-			$extracted = $this->populator->populateFromParse( $pageid );
-			if ( $extracted !== null && array_key_exists( $index, $extracted['source'] ) ) {
-				$grid = $extracted['source'][$index];
-				// Match SourceSpecStore::getSource()'s shape (the extracted spec also
-				// carries a 'hash' the downstream consumers do not read).
-				$source = [ 'source' => $grid['source'], 'spec' => $grid['spec'] ];
+		// Anything but a content key names no grid; 404 without touching the store or parser.
+		$source = null;
+		if ( GridRenderer::isContentKey( $token ) ) {
+			$source = $this->specStore->getSource( $pageid, $token );
+			if ( $source === null ) {
+				// Store miss: a backend grid added via a transcluded template (no per-page
+				// edit) was never flushed to aggrid_source — see issue #31. Repopulate from
+				// the page's current parse and use the queued spec for this request.
+				$extracted = $this->populator->populateFromParse( $pageid );
+				if ( $extracted !== null && array_key_exists( $token, $extracted['source'] ) ) {
+					$grid = $extracted['source'][$token];
+					// Match SourceSpecStore::getSource()'s shape (the extracted spec also
+					// carries a 'hash' the downstream consumers do not read).
+					$source = [ 'source' => $grid['source'], 'spec' => $grid['spec'] ];
+				}
 			}
 		}
 		if ( $source === null ) {

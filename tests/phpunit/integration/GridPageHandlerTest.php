@@ -34,6 +34,8 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 
 	private const PAGE_ID = 42;
 	private const CACHE_MAX_AGE = 120;
+	/** The grid's content key (the spec hash) the requests carry. */
+	private const TOKEN = 'da39a3ee5e6b4b0d3255bfef95601890afd80709';
 
 	/**
 	 * @param array|null $source Source spec returned by the stub SourceSpecStore.
@@ -58,7 +60,8 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$titleFactory->method( 'newFromID' )->willReturn( $titleExists ? $title : null );
 
 		$specStore = $this->createMock( SourceSpecStore::class );
-		$specStore->method( 'getSource' )->willReturn( $source );
+		// Every lookup goes by the request's content key, never by a positional index.
+		$specStore->method( 'getSource' )->with( self::PAGE_ID, self::TOKEN )->willReturn( $source );
 
 		$registry = $this->createMock( BackendRegistry::class );
 		if ( $dataSource === null ) {
@@ -108,15 +111,18 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		return $ds;
 	}
 
-	private function request( array $query = [], int $index = 0 ): RequestData {
-		return new RequestData( [
-			'pathParams' => [
-				'pageid' => self::PAGE_ID,
-				'token' => 'da39a3ee5e6b4b0d3255bfef95601890afd80709',
-				'index' => $index,
-			],
-			'queryParams' => $query,
-		] );
+	/**
+	 * @param array $query
+	 * @param int|null $index The positional index the legacy route carries, or null for the
+	 *   index-free route.
+	 * @param string $token
+	 */
+	private function request( array $query = [], ?int $index = null, string $token = self::TOKEN ): RequestData {
+		$pathParams = [ 'pageid' => self::PAGE_ID, 'token' => $token ];
+		if ( $index !== null ) {
+			$pathParams['index'] = $index;
+		}
+		return new RequestData( [ 'pathParams' => $pathParams, 'queryParams' => $query ] );
 	}
 
 	private function smwSpec(): array {
@@ -198,7 +204,11 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 			[
 				'inline' => [],
 				'source' => [
-					0 => [ 'source' => 'smw', 'spec' => [ 'query' => '[[Category:Foo]]' ], 'hash' => 'h0' ],
+					self::TOKEN => [
+						'source' => 'smw',
+						'spec' => [ 'query' => '[[Category:Foo]]' ],
+						'hash' => self::TOKEN,
+					],
 				],
 			]
 		);
@@ -209,8 +219,8 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $body['rows'] );
 	}
 
-	public function testStoreMissWithNoGridAtIndexIs404(): void {
-		// Store miss and the parse has no grid at the requested index → genuine 404.
+	public function testStoreMissWithTokenNotInParseIs404(): void {
+		// Store miss and the parse has no grid with the requested content key → genuine 404.
 		$handler = $this->newHandler(
 			null,
 			$this->fakeDataSource(),
@@ -232,7 +242,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getPage' )
-			->with( self::PAGE_ID, 0, 0, [], [], 50, '', $spec )
+			->with( self::PAGE_ID, self::TOKEN, 0, [], [], 50, '', $spec )
 			->willReturn( new GridPage( [ [ 'name' => 'Aurora' ] ], 1 ) );
 
 		$handler = $this->newHandler(
@@ -240,10 +250,45 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 			$ds,
 			true,
 			true,
-			[ 'inline' => [], 'source' => [ 0 => [ 'source' => 'smw', 'spec' => $spec, 'hash' => 'h' ] ] ]
+			[
+				'inline' => [],
+				'source' => [ self::TOKEN => [ 'source' => 'smw', 'spec' => $spec, 'hash' => self::TOKEN ] ],
+			]
 		);
 		$response = $this->executeHandler( $handler, $this->request() );
 		$this->assertSame( 200, $response->getStatusCode() );
+	}
+
+	public function testLegacyRouteIgnoresTheIndex(): void {
+		// Clients of AGGrid 0.8.0 put a positional index in the path; the spec is still looked
+		// up by the token alone (the stub only answers for PAGE_ID + TOKEN).
+		$handler = $this->newHandler( $this->smwSpec(), $this->fakeDataSource() );
+		$response = $this->executeHandler( $handler, $this->request( [], 3 ) );
+
+		$this->assertSame( 200, $response->getStatusCode() );
+		$this->assertSame( [ [ 'name' => 'Aurora' ] ], json_decode( (string)$response->getBody(), true )['rows'] );
+	}
+
+	public function testMalformedTokenIs404WithoutLookup(): void {
+		$specStore = $this->createMock( SourceSpecStore::class );
+		$specStore->expects( $this->never() )->method( 'getSource' );
+		$populator = $this->createMock( GridDataPopulator::class );
+		$populator->expects( $this->never() )->method( 'populateFromParse' );
+		$title = $this->createMock( Title::class );
+		$title->method( 'getPrefixedText' )->willReturn( 'AGGridPageFixture' );
+		$titleFactory = $this->createMock( TitleFactory::class );
+		$titleFactory->method( 'newFromID' )->willReturn( $title );
+
+		$handler = new GridPageHandler(
+			$this->createMock( BackendRegistry::class ),
+			$specStore,
+			$this->createMock( PermissionManager::class ),
+			$titleFactory,
+			$this->createMock( UserFactory::class ),
+			$populator
+		);
+		$this->expectExceptionCode( 404 );
+		$this->executeHandler( $handler, $this->request( [], null, 'not-a-hash' ) );
 	}
 
 	public function testUnknownSourceTypeIs404(): void {
@@ -271,7 +316,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getPage' )
-			->with( self::PAGE_ID, 0, 0, [], [], 200, '' )
+			->with( self::PAGE_ID, self::TOKEN, 0, [], [], 200, '' )
 			->willReturn( new GridPage( [], 0 ) );
 
 		$handler = $this->newHandler( $this->smwSpec(), $ds );
@@ -284,7 +329,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getPage' )
-			->with( self::PAGE_ID, 0, 0, [], [], 1, '' )
+			->with( self::PAGE_ID, self::TOKEN, 0, [], [], 1, '' )
 			->willReturn( new GridPage( [], 0 ) );
 
 		$handler = $this->newHandler( $this->smwSpec(), $ds );
@@ -300,7 +345,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getPage' )
-			->with( self::PAGE_ID, 0, 50, $sort, $filter, 25, '' )
+			->with( self::PAGE_ID, self::TOKEN, 50, $sort, $filter, 25, '' )
 			->willReturn( new GridPage( [], 0 ) );
 
 		$handler = $this->newHandler( $this->smwSpec(), $ds );
@@ -318,7 +363,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getPage' )
-			->with( self::PAGE_ID, 0, 0, [], [], 50, 'berlin' )
+			->with( self::PAGE_ID, self::TOKEN, 0, [], [], 50, 'berlin' )
 			->willReturn( new GridPage( [], 0 ) );
 
 		$handler = $this->newHandler( $this->smwSpec(), $ds );
@@ -331,7 +376,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getPage' )
-			->with( self::PAGE_ID, 0, 0, [], [], 50, '' )
+			->with( self::PAGE_ID, self::TOKEN, 0, [], [], 50, '' )
 			->willReturn( new GridPage( [], 0 ) );
 
 		$handler = $this->newHandler( $this->smwSpec(), $ds );
@@ -344,7 +389,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$ds->method( 'getCachePolicy' )->willReturn( new CachePolicy( self::CACHE_MAX_AGE ) );
 		$ds->expects( $this->once() )
 			->method( 'getPage' )
-			->with( self::PAGE_ID, 0, 0, [], [], 50, '' )
+			->with( self::PAGE_ID, self::TOKEN, 0, [], [], 50, '' )
 			->willReturn( new GridPage( [], 0 ) );
 
 		$handler = $this->newHandler( $this->smwSpec(), $ds );

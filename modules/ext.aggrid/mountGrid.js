@@ -58,22 +58,35 @@ function parseConfig( el ) {
 }
 
 /**
- * Read the {pageid, token, index} fetch handle from the placeholder, or null if
- * it does not carry a complete handle.
+ * Read the {pageid, token} fetch handle from the placeholder, or null if it does
+ * not carry a complete handle.
+ *
+ * The token is the grid's content key: the rows' hash for inline grids, the query
+ * spec's hash for backend grids. It alone identifies the grid. Placeholders cached
+ * before AGGrid stopped numbering grids also carry a data-mw-aggrid-index attribute;
+ * it is ignored, since their token is the same content hash.
  *
  * @param {HTMLElement} el The .ext-aggrid container.
- * @return {Object|null} { pageid, token, index } or null.
+ * @return {Object|null} { pageid, token } or null.
  */
 function readHandle( el ) {
 	const pageid = el.getAttribute( 'data-mw-aggrid-pageid' );
-	// The cache token: the rows' content hash for inline grids, the query spec's hash for
-	// backend grids.
 	const token = el.getAttribute( 'data-mw-aggrid-token' );
-	const index = el.getAttribute( 'data-mw-aggrid-index' );
-	if ( !pageid || !token || index === null ) {
+	if ( !pageid || !token ) {
 		return null;
 	}
-	return { pageid, token, index };
+	return { pageid, token };
+}
+
+/**
+ * Build the REST base path for a grid handle; the endpoint name (rows, page,
+ * values) is appended by the caller.
+ *
+ * @param {Object} handle { pageid, token } from readHandle().
+ * @return {string}
+ */
+function gridBasePath( handle ) {
+	return `/aggrid/v0/grid/${ handle.pageid }/${ handle.token }`;
 }
 
 /**
@@ -88,7 +101,7 @@ function restPath( el ) {
 	if ( !handle ) {
 		return null;
 	}
-	return `/aggrid/v0/grid/${ handle.pageid }/${ handle.token }/${ handle.index }/rows`;
+	return `${ gridBasePath( handle ) }/rows`;
 }
 
 /**
@@ -330,11 +343,11 @@ function mountBackend( el, gridOptions ) {
 	const handle = readHandle( el );
 	if ( !handle ) {
 		// A backend grid can't render without a stored query (e.g. a preview
-		// placeholder that carries data-mw-aggrid-source but no pageid/token/index).
+		// placeholder that carries data-mw-aggrid-source but no pageid/token).
 		mountError( el, gridOptions );
 		return;
 	}
-	const base = `/aggrid/v0/grid/${ handle.pageid }/${ handle.token }/${ handle.index }`;
+	const base = gridBasePath( handle );
 	const pageUrl = `${ base }/page`;
 	const valuesUrl = `${ base }/values`;
 

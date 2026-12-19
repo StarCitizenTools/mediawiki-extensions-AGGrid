@@ -91,7 +91,7 @@ class AbstractBackendDataSourceTest extends MediaWikiUnitTestCase {
 		$src->mapRowFn = static fn ( array $r ): array => [ 'mapped' => $r['raw'] ];
 		$src->countTotalFn = static fn (): int => 42;
 
-		$page = $src->getPage( 1, 0, 0, [], [], 50, '' );
+		$page = $src->getPage( 1, 'key0', 0, [], [], 50, '' );
 
 		$this->assertSame( [ [ 'mapped' => 1 ], [ 'mapped' => 2 ] ], $page->getRows() );
 		$this->assertSame( 42, $page->getTotal() );
@@ -121,7 +121,7 @@ class AbstractBackendDataSourceTest extends MediaWikiUnitTestCase {
 			return 0;
 		};
 
-		$src->getPage( 7, 2, 100, [ [ 'colId' => 'a', 'sort' => 'asc' ] ], [ 'a' => [ 'x' => 1 ] ], 25, 'dragon' );
+		$src->getPage( 7, 'key2', 100, [ [ 'colId' => 'a', 'sort' => 'asc' ] ], [ 'a' => [ 'x' => 1 ] ], 25, 'dragon' );
 
 		// The inner spec ($source['spec']) is what reaches the hooks, not the outer wrapper.
 		$this->assertSame( [ 'query' => 'X', 'extra' => true ], $seenExec['spec'] );
@@ -152,7 +152,7 @@ class AbstractBackendDataSourceTest extends MediaWikiUnitTestCase {
 			return 0;
 		};
 
-		$src->getPage( 1, 0, 0, [], [], 25 );
+		$src->getPage( 1, 'key0', 0, [], [], 25 );
 
 		$default = [ [ 'colId' => 'pop', 'sort' => 'desc' ] ];
 		$this->assertSame( $default, $seenExec, 'the spec orderBy stands in for a missing sort' );
@@ -170,7 +170,7 @@ class AbstractBackendDataSourceTest extends MediaWikiUnitTestCase {
 			return [];
 		};
 
-		$src->getPage( 1, 0, 0, [ [ 'colId' => 'name', 'sort' => 'asc' ] ], [], 25 );
+		$src->getPage( 1, 'key0', 0, [ [ 'colId' => 'name', 'sort' => 'asc' ] ], [], 25 );
 
 		$this->assertSame( [ [ 'colId' => 'name', 'sort' => 'asc' ] ], $seenExec );
 	}
@@ -183,7 +183,7 @@ class AbstractBackendDataSourceTest extends MediaWikiUnitTestCase {
 			return [];
 		};
 
-		$src->getPage( 1, 0, 0, [], [], 25 );
+		$src->getPage( 1, 'key0', 0, [], [], 25 );
 
 		$this->assertSame( [], $seenExec );
 	}
@@ -199,7 +199,7 @@ class AbstractBackendDataSourceTest extends MediaWikiUnitTestCase {
 			'rowCount' => 2,
 		];
 
-		$result = $src->getColumnValues( 1, 0, 'col' );
+		$result = $src->getColumnValues( 1, 'key0', 'col' );
 
 		$this->assertSame( [
 			[ 'key' => 'b', 'label' => 'B again' ],
@@ -211,10 +211,10 @@ class AbstractBackendDataSourceTest extends MediaWikiUnitTestCase {
 	public function testGetColumnValuesPartialWhenRowCountReachesMax(): void {
 		$src = $this->newSource( [ 'spec' => [ 'query' => 'X' ] ] );
 		$src->fetchFn = static fn (): array => [ 'entries' => [], 'rowCount' => self::MAX_VALUES ];
-		$this->assertTrue( $src->getColumnValues( 1, 0, 'col' )['partial'] );
+		$this->assertTrue( $src->getColumnValues( 1, 'key0', 'col' )['partial'] );
 
 		$src->fetchFn = static fn (): array => [ 'entries' => [], 'rowCount' => self::MAX_VALUES - 1 ];
-		$this->assertFalse( $src->getColumnValues( 1, 0, 'col' )['partial'] );
+		$this->assertFalse( $src->getColumnValues( 1, 'key0', 'col' )['partial'] );
 	}
 
 	public function testGetColumnValuesPassesMaxValuesToHook(): void {
@@ -224,21 +224,21 @@ class AbstractBackendDataSourceTest extends MediaWikiUnitTestCase {
 			$seenMax = $maxValues;
 			return [ 'entries' => [], 'rowCount' => 0 ];
 		};
-		$src->getColumnValues( 1, 0, 'col' );
+		$src->getColumnValues( 1, 'key0', 'col' );
 		$this->assertSame( self::MAX_VALUES, $seenMax );
 	}
 
 	public function testResolveSpecMissThrowsWithBackendName(): void {
 		$src = $this->newSource( null );
 		$this->expectException( RuntimeException::class );
-		$this->expectExceptionMessage( 'AGGrid: no Test source spec for page 9 grid 3' );
-		$src->getPage( 9, 3, 0, [], [], 50, '' );
+		$this->expectExceptionMessage( 'AGGrid: no Test source spec for page 9 grid key3' );
+		$src->getPage( 9, 'key3', 0, [], [], 50, '' );
 	}
 
 	public function testResolveSpecWrongSentinelKeyThrows(): void {
 		$src = $this->newSource( [ 'spec' => [ 'somethingElse' => 1 ] ] );
 		$this->expectException( RuntimeException::class );
-		$this->expectExceptionMessage( 'AGGrid: no Test source spec for page 1 grid 0' );
-		$src->getColumnValues( 1, 0, 'col' );
+		$this->expectExceptionMessage( 'AGGrid: no Test source spec for page 1 grid key0' );
+		$src->getColumnValues( 1, 'key0', 'col' );
 	}
 }

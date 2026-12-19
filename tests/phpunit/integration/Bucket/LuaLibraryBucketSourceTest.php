@@ -13,6 +13,7 @@ use MediaWiki\Extension\Scribunto\Engines\LuaCommon\LuaEngine;
 use MediaWiki\Extension\Scribunto\Engines\LuaCommon\LuaError;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
+use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Title\Title;
 use MediaWikiIntegrationTestCase;
@@ -87,8 +88,8 @@ class LuaLibraryBucketSourceTest extends MediaWikiIntegrationTestCase {
 		$this->assertIsString( $result[0] );
 
 		$parserOutput = $parser->getOutput();
-		$entry = $parserOutput->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' );
-		$this->assertIsArray( $entry, 'a source spec is queued under index 0' );
+		$entry = $this->queuedSource( $parserOutput );
+		$this->assertIsArray( $entry, 'a source spec is queued' );
 		$this->assertSame( 'bucket', $entry['source'] );
 
 		$spec = $entry['spec'];
@@ -128,8 +129,7 @@ class LuaLibraryBucketSourceTest extends MediaWikiIntegrationTestCase {
 		] );
 		$this->assertCount( 1, $result );
 
-		$spec = $parser->getOutput()
-			->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parser->getOutput() )['spec'];
 		$this->assertSame( 'skill.category', $spec['fields']['skill__category']['select'] );
 		$this->assertSame(
 			[ [ 'bucket' => 'skill', 'on' => [ 'item.skill_required', 'skill.skill_name' ] ] ],
@@ -206,5 +206,15 @@ class LuaLibraryBucketSourceTest extends MediaWikiIntegrationTestCase {
 		$engine = $this->createMock( LuaEngine::class );
 		$engine->method( 'getParser' )->willReturn( $parser );
 		return new LuaLibrary( $engine );
+	}
+
+	/**
+	 * The one backend grid queued on a parse (each test renders a single grid), read the
+	 * way LinksUpdateHandler reads it.
+	 */
+	private function queuedSource( ParserOutput $parserOutput ): ?array {
+		$grids = GridRenderer::extractSourceGrids( $parserOutput );
+		$this->assertLessThanOrEqual( 1, count( $grids ), 'at most one source grid is queued' );
+		return $grids ? reset( $grids ) : null;
 	}
 }

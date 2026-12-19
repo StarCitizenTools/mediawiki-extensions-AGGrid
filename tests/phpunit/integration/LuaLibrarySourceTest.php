@@ -10,6 +10,7 @@ use MediaWiki\Extension\Scribunto\Engines\LuaCommon\LuaEngine;
 use MediaWiki\Extension\Scribunto\Engines\LuaCommon\LuaError;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
+use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Title\Title;
 use MediaWikiIntegrationTestCase;
@@ -61,8 +62,8 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		$this->assertIsString( $result[0], 'render returns a strip-marked HTML string' );
 
 		$parserOutput = $parser->getOutput();
-		$entry = $parserOutput->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' );
-		$this->assertIsArray( $entry, 'a source spec is queued under index 0' );
+		$entry = $this->queuedSource( $parserOutput );
+		$this->assertIsArray( $entry, 'a source spec is queued' );
 		$this->assertSame( 'smw', $entry['source'] );
 
 		$spec = $entry['spec'];
@@ -109,8 +110,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		] );
 		$this->assertCount( 1, $result );
 
-		$spec = $parser->getOutput()
-			->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parser->getOutput() )['spec'];
 		$this->assertSame( '[[Category:City]] [[Population::>1000]]', $spec['query'] );
 	}
 
@@ -126,7 +126,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		$this->assertCount( 1, $result );
 
 		$parserOutput = $parser->getOutput();
-		$spec = $parserOutput->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parserOutput )['spec'];
 		// Canonical printout preserves prop=label so SMW's PrintRequest label == field.
 		$this->assertSame( [ 'Has population=Pop' ], $spec['printouts'] );
 		// The fields map lets SmwDataSource resolve the alias field back to the property.
@@ -151,7 +151,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		$this->assertCount( 1, $result );
 
 		$parserOutput = $parser->getOutput();
-		$spec = $parserOutput->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parserOutput )['spec'];
 		$this->assertSame( [ 'Has population=Pop' ], $spec['printouts'] );
 		$this->assertSame( 'City', $spec['mainlabel'] );
 
@@ -173,7 +173,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		] );
 
 		$parserOutput = $parser->getOutput();
-		$spec = $parserOutput->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parserOutput )['spec'];
 		$this->assertSame( '-', $spec['mainlabel'] );
 
 		$columnDefs = $this->viewConfigFromPlaceholder( $parser, $result[0] )['columnDefs'];
@@ -220,7 +220,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		] );
 		$this->assertCount( 1, $result );
 
-		$spec = $parser->getOutput()->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parser->getOutput() )['spec'];
 		$this->assertSame(
 			[ 'field' => 'Pop', 'direction' => 'DESC' ],
 			$spec['orderBy'],
@@ -346,8 +346,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		// attribute), never in the stored query spec that feeds the cacheable REST path.
 		// Printouts are stored as canonical "prop=label" strings, so there is no slot for
 		// presentation keys to leak into the spec at all.
-		$spec = $parser->getOutput()
-			->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parser->getOutput() )['spec'];
 		$this->assertSame( [ 'Has population=State', 'Has mayor=Length' ], $spec['printouts'] );
 		$this->assertArrayNotHasKey( 'type', $spec );
 		$this->assertArrayNotHasKey( 'cellRendererParams', $spec );
@@ -382,8 +381,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		] );
 		$this->assertCount( 1, $result );
 
-		$spec = $parser->getOutput()
-			->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parser->getOutput() )['spec'];
 		// Only the faceted column appears in the map; the canonical facet label is stored.
 		$this->assertSame( [ 'Name' => 'Has manufacturer' ], $spec['facets'] );
 
@@ -406,8 +404,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 				'printouts' => [ 'Has population' ],
 			],
 		] );
-		$spec = $parser->getOutput()
-			->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parser->getOutput() )['spec'];
 		$this->assertArrayNotHasKey(
 			'facets',
 			$spec,
@@ -424,8 +421,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 				'printouts' => [ [ 'prop' => 'Has name', 'filterProp' => 'Has name' ] ],
 			],
 		] );
-		$spec = $parser->getOutput()
-			->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )['spec'];
+		$spec = $this->queuedSource( $parser->getOutput() )['spec'];
 		$this->assertArrayNotHasKey( 'facets', $spec, 'a facet equal to the display property is a no-op' );
 	}
 
@@ -492,7 +488,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		$this->assertIsString( $result[0] );
 		// Inline grids do NOT queue a source spec.
 		$this->assertNull(
-			$parser->getOutput()->getExtensionData( GridRenderer::SOURCE_EXT_DATA_KEY . '0' )
+			$this->queuedSource( $parser->getOutput() )
 		);
 	}
 
@@ -538,5 +534,15 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 		$engine = $this->createMock( LuaEngine::class );
 		$engine->method( 'getParser' )->willReturn( $parser );
 		return new LuaLibrary( $engine );
+	}
+
+	/**
+	 * The one backend grid queued on a parse (each test renders a single grid), read the
+	 * way LinksUpdateHandler reads it.
+	 */
+	private function queuedSource( ParserOutput $parserOutput ): ?array {
+		$grids = GridRenderer::extractSourceGrids( $parserOutput );
+		$this->assertLessThanOrEqual( 1, count( $grids ), 'at most one source grid is queued' );
+		return $grids ? reset( $grids ) : null;
 	}
 }

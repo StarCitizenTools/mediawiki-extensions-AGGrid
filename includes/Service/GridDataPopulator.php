@@ -55,9 +55,9 @@ class GridDataPopulator {
 	 * deleted page.
 	 *
 	 * @param int $pageId
-	 * @return array{inline: array<int,array>, source: array<int,array>}|null
-	 *   The queued grids keyed by grid index, or null when the page has no obtainable
-	 *   ParserOutput (missing page or failed parse).
+	 * @return array{inline: array<string,array>, source: array<string,array>}|null
+	 *   The queued grids keyed by content key (the handle's token), or null when the
+	 *   page has no obtainable ParserOutput (missing page or failed parse).
 	 */
 	public function populateFromParse( int $pageId ): ?array {
 		$extracted = $this->extract( $pageId );
@@ -76,7 +76,7 @@ class GridDataPopulator {
 	 *
 	 * @param int $pageId
 	 * @param bool $forceReparse Bypass the parser cache and parse the page fresh.
-	 * @return array{inline: array<int,array>, source: array<int,array>}|null
+	 * @return array{inline: array<string,array>, source: array<string,array>}|null
 	 *   The queued grids (for tallying), or null when the page has no obtainable
 	 *   ParserOutput.
 	 */
@@ -109,7 +109,7 @@ class GridDataPopulator {
 	 *
 	 * @param int $pageId
 	 * @param bool $forceReparse
-	 * @return array{inline: array<int,array>, source: array<int,array>}|null
+	 * @return array{inline: array<string,array>, source: array<string,array>}|null
 	 */
 	private function extract( int $pageId, bool $forceReparse = false ): ?array {
 		$wikiPage = $this->wikiPageFactory->newFromID( $pageId );
@@ -122,6 +122,17 @@ class GridDataPopulator {
 		$output = null;
 		if ( !$forceReparse ) {
 			$output = $this->parserOutputAccess->getCachedParserOutput( $pageRecord, $parserOptions );
+			// A Parsoid parse cached by AGGrid 0.8.0 or earlier merged its positional grid keys
+			// down to the last grid on the page, so it cannot serve the others. Parse afresh;
+			// that also replaces the cache entry, so this happens once per page.
+			if (
+				$output instanceof ParserOutput &&
+				$parserOptions->getUseParsoid() &&
+				GridRenderer::hasLegacyKeys( $output )
+			) {
+				$output = null;
+				$forceReparse = true;
+			}
 		}
 		if ( !$output instanceof ParserOutput ) {
 			// 0 = check the cache then parse-and-cache on miss; OPT_NO_CHECK_CACHE forces
@@ -144,11 +155,11 @@ class GridDataPopulator {
 
 	/**
 	 * Write both derived stores for the page. Read-only guarded; both replaceForPage
-	 * implementations no-op when the stored hashes already match, so an idempotent
-	 * re-flush performs no write.
+	 * implementations no-op when the stored set of content keys already matches, so an
+	 * idempotent re-flush performs no write.
 	 *
 	 * @param int $pageId
-	 * @param array{inline: array<int,array>, source: array<int,array>} $extracted
+	 * @param array{inline: array<string,array>, source: array<string,array>} $extracted
 	 */
 	private function flush( int $pageId, array $extracted ): void {
 		if ( $this->readOnlyMode->isReadOnly() ) {

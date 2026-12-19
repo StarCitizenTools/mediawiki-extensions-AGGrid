@@ -173,7 +173,6 @@ describe( 'mountGrid', () => {
 		el.setAttribute( 'data-mw-aggrid-options', opts );
 		el.setAttribute( 'data-mw-aggrid-pageid', '7' );
 		el.setAttribute( 'data-mw-aggrid-token', '42' );
-		el.setAttribute( 'data-mw-aggrid-index', '0' );
 		return el;
 	}
 
@@ -193,12 +192,45 @@ describe( 'mountGrid', () => {
 			setTimeout( r, 0 );
 		} );
 
-		expect( get ).toHaveBeenCalledWith( '/aggrid/v0/grid/7/42/0/rows' );
+		expect( get ).toHaveBeenCalledWith( '/aggrid/v0/grid/7/42/rows' );
 		expect( global.agGrid.createGrid ).toHaveBeenCalledTimes( 1 );
 		const opts = global.agGrid.createGrid.mock.calls[ 0 ][ 1 ];
 		expect( opts.rowData ).toEqual( [ { name: 'Aurora' } ] );
 
 		delete global.mw.Rest;
+	} );
+
+	it( 'fetches a cached placeholder that still carries an index by its token alone', async () => {
+		// Parser-cached HTML from before content keys has data-mw-aggrid-index; the token is
+		// the same content hash, so the index-free route serves it.
+		const get = vi.fn().mockResolvedValue( { rows: [ { name: 'Aurora' } ] } );
+		const RestMock = vi.fn();
+		RestMock.prototype.get = get;
+		global.mw.Rest = RestMock;
+
+		const el = makeHandleEl( '{"columnDefs":[{"field":"name"}]}' );
+		el.setAttribute( 'data-mw-aggrid-index', '3' );
+		mountGrid( el );
+
+		await new Promise( ( r ) => {
+			setTimeout( r, 0 );
+		} );
+
+		expect( get ).toHaveBeenCalledWith( '/aggrid/v0/grid/7/42/rows' );
+		expect( global.agGrid.createGrid.mock.calls[ 0 ][ 1 ].rowData ).toEqual( [ { name: 'Aurora' } ] );
+
+		delete global.mw.Rest;
+	} );
+
+	it( 'mounts an error overlay when the handle has a page id but no token', () => {
+		const el = makeEl( '{"columnDefs":[{"field":"name"}]}' );
+		el.setAttribute( 'data-mw-aggrid-pageid', '7' );
+
+		mountGrid( el );
+
+		const opts = global.agGrid.createGrid.mock.calls[ 0 ][ 1 ];
+		expect( opts.rowData ).toEqual( [] );
+		expect( opts.overlayNoRowsTemplate ).toContain( 'aggrid-error-load' );
 	} );
 
 	it( 'mounts an error overlay when there is neither rowData nor a handle', () => {
@@ -652,7 +684,7 @@ describe( 'mountGrid', () => {
 		} );
 
 		const url = get.mock.calls[ 0 ][ 0 ];
-		expect( url ).toContain( '/aggrid/v0/grid/7/42/0/page?' );
+		expect( url ).toContain( '/aggrid/v0/grid/7/42/page?' );
 		expect( url ).toContain( 'offset=0' );
 		expect( url ).toContain( 'size=50' );
 		expect( url ).not.toContain( 'cursor=' );
@@ -805,13 +837,31 @@ describe( 'mountGrid', () => {
 		// Calling it GETs /values?column=<field> and resolves { values, partial }.
 		get.mockClear();
 		const result = await genre.filterParams.valuesSource();
-		expect( get ).toHaveBeenCalledWith( '/aggrid/v0/grid/7/42/0/values?column=genre' );
+		expect( get ).toHaveBeenCalledWith( '/aggrid/v0/grid/7/42/values?column=genre' );
 		expect( result ).toEqual( {
 			values: [ { key: 'a', label: 'a' }, { key: 'b', label: 'b' } ],
 			partial: false
 		} );
 
 		delete global.mw.Rest;
+	} );
+
+	it( 'pages a cached backend placeholder that still carries an index by its token alone', async () => {
+		global.agGrid.createGrid = vi.fn();
+		const get = vi.fn().mockResolvedValue( { rows: [], total: 0 } );
+		mockRest( get );
+
+		const el = makeBackendEl( '{"columnDefs":[{"field":"name"}]}' );
+		el.setAttribute( 'data-mw-aggrid-index', '3' );
+		mountGrid( el );
+		const opts = global.agGrid.createGrid.mock.calls[ 0 ][ 1 ];
+		opts.datasource.getRows( makeRowsParams( { startRow: 0, endRow: 50 } ) );
+
+		await new Promise( ( r ) => {
+			setTimeout( r, 0 );
+		} );
+
+		expect( get.mock.calls[ 0 ][ 0 ] ).toContain( '/aggrid/v0/grid/7/42/page?' );
 	} );
 
 	it( 'shows the error overlay for a backend source with an incomplete handle', () => {

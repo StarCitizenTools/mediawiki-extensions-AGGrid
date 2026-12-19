@@ -26,6 +26,8 @@ use RuntimeException;
 class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 
 	private const PAGE_ID = 4242;
+	/** The grid's content key; the stubbed spec store ignores it. */
+	private const KEY = 'da39a3ee5e6b4b0d3255bfef95601890afd80709';
 
 	private function spec(): array {
 		return [
@@ -106,7 +108,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 		];
 		$source = $this->newDataSource( [ $row ], 100 );
 
-		$page = $source->getPage( self::PAGE_ID, 0, 0, [], [], 10 );
+		$page = $source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 10 );
 		$rows = $page->getRows();
 		$this->assertCount( 1, $rows );
 		$mapped = $rows[0];
@@ -124,7 +126,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 
 	public function testGetPageOmitsNullCells(): void {
 		$source = $this->newDataSource( [ [ 'value' => 25 ] ] );
-		$rows = $source->getPage( self::PAGE_ID, 0, 0, [], [], 10 )->getRows();
+		$rows = $source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 10 )->getRows();
 		$this->assertArrayNotHasKey( 'page_name', $rows[0] );
 		$this->assertArrayNotHasKey( 'item_type', $rows[0] );
 		$this->assertSame( 25, $rows[0]['value'] );
@@ -135,7 +137,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 		$spec['fields']['tags'] = [ 'select' => 'tags', 'type' => 'PAGE', 'repeated' => true ];
 		$source = $this->newDataSource( [ [ 'tags' => [ 'Bronze sword', 'Iron sword' ] ] ], 0, $spec );
 
-		$rows = $source->getPage( self::PAGE_ID, 0, 0, [], [], 10 )->getRows();
+		$rows = $source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 10 )->getRows();
 		$cell = $rows[0]['tags'];
 		$this->assertCount( 2, $cell['links'] );
 		$this->assertSame( 'Bronze sword', $cell['links'][0]['text'] );
@@ -149,7 +151,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( [], 0, null, $captured );
 
-		$source->getPage( self::PAGE_ID, 0, 30, [], [], 15 );
+		$source->getPage( self::PAGE_ID, self::KEY, 30, [], [], 15 );
 
 		$this->assertSame( 'item', $captured['bucketName'] );
 		$this->assertSame(
@@ -168,7 +170,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 	public function testGetPageDefaultsToSpecOrderBy(): void {
 		$captured = null;
 		$source = $this->newDataSource( [], 0, null, $captured );
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 10 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 10 );
 		$this->assertSame( [ 'fieldName' => 'value', 'direction' => 'DESC' ], $captured['orderBy'] );
 	}
 
@@ -177,7 +179,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 		$spec['orderBy'] = [ 'field' => 'skill.category', 'direction' => 'ASC' ];
 		$captured = null;
 		$source = $this->newDataSource( [], 0, $spec, $captured );
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 10 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 10 );
 		$this->assertSame(
 			[ 'fieldName' => 'skill.category', 'direction' => 'ASC' ],
 			$captured['orderBy'],
@@ -188,7 +190,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 	public function testGetPageSortOverridesDefault(): void {
 		$captured = null;
 		$source = $this->newDataSource( [], 0, null, $captured );
-		$source->getPage( self::PAGE_ID, 0, 0, [ [ 'colId' => 'item_type', 'sort' => 'asc' ] ], [], 10 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [ [ 'colId' => 'item_type', 'sort' => 'asc' ] ], [], 10 );
 		$this->assertSame( [ 'fieldName' => 'item_type', 'direction' => 'ASC' ], $captured['orderBy'] );
 	}
 
@@ -198,7 +200,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 		$source = $this->newDataSource( [], 0, null, $captured, $countCaptured );
 
 		$source->getPage(
-			self::PAGE_ID, 0, 0, [],
+			self::PAGE_ID, self::KEY, 0, [],
 			[ 'value' => [ 'type' => 'greaterThan', 'filter' => 1000 ] ],
 			10
 		);
@@ -218,7 +220,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( [], 0, null, $captured );
 		$source->getPage(
-			self::PAGE_ID, 0, 0, [],
+			self::PAGE_ID, self::KEY, 0, [],
 			[ 'item_type' => [ 'values' => [ 'weapon' ] ] ],
 			10
 		);
@@ -234,7 +236,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( [], 0, null, $captured );
 		$source->getPage(
-			self::PAGE_ID, 0, 0, [],
+			self::PAGE_ID, self::KEY, 0, [],
 			[ 'skill__category' => [ 'values' => [ 'Combat' ] ] ],
 			10
 		);
@@ -250,7 +252,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 		$captured = null;
 		$source = $this->newDataSource( [], 0, $spec, $captured );
 		$source->getPage(
-			self::PAGE_ID, 0, 0, [],
+			self::PAGE_ID, self::KEY, 0, [],
 			[ 'value' => [ 'type' => 'greaterThan', 'filter' => 5 ] ],
 			10
 		);
@@ -264,7 +266,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 	public function testCountQueryBoundedAndSingleField(): void {
 		$countCaptured = null;
 		$source = $this->newDataSource( [], 0, null, $unused, $countCaptured );
-		$source->getPage( self::PAGE_ID, 0, 0, [], [], 10 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [], 10 );
 		$this->assertSame( 5000, $countCaptured['limit_arg'], 'count is bounded by MAX_LIMIT' );
 		$this->assertSame(
 			[ 'page_name' ],
@@ -288,7 +290,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 			0, null, $captured
 		);
 
-		$result = $source->getColumnValues( self::PAGE_ID, 0, 'item_type' );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, 'item_type' );
 
 		$this->assertSame(
 			[
@@ -308,7 +310,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 				[ 'tags' => [ 'melee' ] ],
 			]
 		);
-		$result = $source->getColumnValues( self::PAGE_ID, 0, 'tags' );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, 'tags' );
 		$this->assertSame(
 			[
 				[ 'key' => 'melee', 'label' => 'melee' ],
@@ -326,7 +328,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 				[ 'members' => true ],
 			]
 		);
-		$result = $source->getColumnValues( self::PAGE_ID, 0, 'members' );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, 'members' );
 		$this->assertSame(
 			[
 				[ 'key' => '1', 'label' => 'true' ],
@@ -341,7 +343,7 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 			[ [ 'item_type' => 'a' ], [ 'item_type' => 'b' ] ],
 			0, null, $unused, $unused2, 2
 		);
-		$result = $source->getColumnValues( self::PAGE_ID, 0, 'item_type' );
+		$result = $source->getColumnValues( self::PAGE_ID, self::KEY, 'item_type' );
 		$this->assertTrue( $result['partial'] );
 		$this->assertSame( 2, $unused['limit_arg'] ?? null );
 	}
@@ -360,21 +362,21 @@ class BucketDataSourceTest extends MediaWikiIntegrationTestCase {
 
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'no Bucket source spec' );
-		$source->getPage( 999, 0, 0, [], [], 10 );
+		$source->getPage( 999, self::KEY, 0, [], [], 10 );
 	}
 
 	public function testUndeclaredFilterColumnThrows(): void {
 		$source = $this->newDataSource( [] );
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'undeclared column' );
-		$source->getPage( self::PAGE_ID, 0, 0, [], [ 'nope' => [ 'values' => [ 'x' ] ] ], 10 );
+		$source->getPage( self::PAGE_ID, self::KEY, 0, [], [ 'nope' => [ 'values' => [ 'x' ] ] ], 10 );
 	}
 
 	public function testUndeclaredValuesColumnThrows(): void {
 		$source = $this->newDataSource( [] );
 		$this->expectException( RuntimeException::class );
 		$this->expectExceptionMessage( 'undeclared column' );
-		$source->getColumnValues( self::PAGE_ID, 0, 'nope' );
+		$source->getColumnValues( self::PAGE_ID, self::KEY, 'nope' );
 	}
 
 	public function testCachePolicy(): void {

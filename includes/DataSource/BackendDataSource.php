@@ -17,7 +17,7 @@ interface BackendDataSource {
 	 * Fetch one page of rows by offset, plus the total matching count.
 	 *
 	 * @param int $pageId Wiki page ID that owns the grid.
-	 * @param int $gridIndex Zero-based index of the grid on that page.
+	 * @param string $key The grid's content key (the sha1 of its query spec).
 	 * @param int $offset Zero-based index of the first row to return.
 	 * @param array $sortModel AG Grid sort model: list of { colId, sort } objects.
 	 * @param array $filterModel AG Grid filter model: map of colId → filter descriptor.
@@ -25,7 +25,7 @@ interface BackendDataSource {
 	 * @param string $quickSearch Free-text quick-search term, ANDed onto the query and
 	 *   matched across the subject and the searchable columns; '' applies no constraint.
 	 * @param array|null $spec Pre-resolved inner source spec. When provided it is used
-	 *   directly instead of re-reading the store by (pageId, gridIndex) — this lets a
+	 *   directly instead of re-reading the store by (pageId, key) — this lets a
 	 *   caller that just resolved or lazily repopulated the spec (issue #31) serve the
 	 *   request without a redundant, possibly replica-lagged or not-yet-committed re-read.
 	 * @return GridPage Carries the page rows and the total count of all matching rows
@@ -33,7 +33,7 @@ interface BackendDataSource {
 	 */
 	public function getPage(
 		int $pageId,
-		int $gridIndex,
+		string $key,
 		int $offset,
 		array $sortModel,
 		array $filterModel,
@@ -46,7 +46,7 @@ interface BackendDataSource {
 	 * Return the distinct values for a column (used by the server-side set filter).
 	 *
 	 * @param int $pageId Wiki page ID that owns the grid.
-	 * @param int $gridIndex Zero-based index of the grid on that page.
+	 * @param string $key The grid's content key (the sha1 of its query spec).
 	 * @param string $column Column identifier.
 	 * @param array|null $spec Pre-resolved inner source spec; used directly instead of
 	 *   re-reading the store when provided (see {@see getPage()}).
@@ -54,7 +54,7 @@ interface BackendDataSource {
 	 *   - values: list of { key: string, label: string } objects
 	 *   - partial: true when the value list was truncated
 	 */
-	public function getColumnValues( int $pageId, int $gridIndex, string $column, ?array $spec = null ): array;
+	public function getColumnValues( int $pageId, string $key, string $column, ?array $spec = null ): array;
 
 	/**
 	 * Declare the HTTP cache behaviour for responses produced by this source.

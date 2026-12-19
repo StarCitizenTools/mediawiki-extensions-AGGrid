@@ -13,8 +13,9 @@ interface DataSource {
 
 	/**
 	 * @param int $pageId
-	 * @param int $gridIndex
-	 * @return array|null Decoded rows, or null if the handle is unknown.
+	 * @param string $key The grid's content key (the handle's token).
+	 * @return array|null Decoded rows, or null if the handle is unknown (a real
+	 *   zero-row grid returns []).
 	 */
-	public function getRows( int $pageId, int $gridIndex ): ?array;
+	public function getRows( int $pageId, string $key ): ?array;
 }
