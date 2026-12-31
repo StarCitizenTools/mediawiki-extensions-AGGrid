@@ -9,7 +9,6 @@ use MediaWiki\Extension\AGGrid\DataSource\CachePolicy;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use RuntimeException;
 use SMW\DataValues\URIValue;
-use SMW\DataValues\WikiPageValue;
 use SMW\DIProperty;
 use SMW\DIWikiPage;
 use SMW\Query\Language\Conjunction;
@@ -455,13 +454,6 @@ class SmwDataSource extends AbstractBackendDataSource {
 			$text = $title !== null ? $title->getText() : $dataValue->getShortText( SMW_OUTPUT_RAW );
 			$href = $title !== null ? $title->getLocalURL() : '';
 			return [ 'text' => $text, 'href' => $href ];
-		}
-
-		if ( $dataValue instanceof WikiPageValue ) {
-			$title = $dataValue->getTitle();
-			if ( $title !== null ) {
-				return [ 'text' => $title->getText(), 'href' => $title->getLocalURL() ];
-			}
 		}
 
 		if ( $dataValue instanceof URIValue ) {

@@ -132,9 +132,9 @@ class GridDataPopulator {
 			}
 		}
 		if ( !$output instanceof ParserOutput ) {
-			// 0 = check the cache then parse-and-cache on miss; OPT_NO_CHECK_CACHE forces
-			// a fresh parse for --force-reparse.
-			$options = $forceReparse ? ParserOutputAccess::OPT_NO_CHECK_CACHE : 0;
+			// No options = check the cache then parse-and-cache on miss; OPT_NO_CHECK_CACHE
+			// forces a fresh parse for --force-reparse.
+			$options = $forceReparse ? [ ParserOutputAccess::OPT_NO_CHECK_CACHE => true ] : [];
 			$status = $this->parserOutputAccess->getParserOutput(
 				$pageRecord, $parserOptions, null, $options
 			);

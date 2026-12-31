@@ -26,8 +26,8 @@ require_once "$IP/maintenance/Maintenance.php";
  * on REST cache-miss already self-heals individual pages on first view; this is the
  * bulk pre-warm / escape hatch.
  *
- *   php maintenance/run.php extensions/AGGrid/maintenance/refreshAggridData.php
- *   php maintenance/run.php extensions/AGGrid/maintenance/refreshAggridData.php --force-reparse
+ *   php maintenance/run.php AGGrid:refreshAggridData
+ *   php maintenance/run.php AGGrid:refreshAggridData --force-reparse
  */
 class RefreshAggridData extends Maintenance {
 
@@ -62,14 +62,9 @@ class RefreshAggridData extends Maintenance {
 		$inlineGrids = 0;
 		$sourceGrids = 0;
 
-		// Category::getMembers() runs a single query for the members; Title objects are
-		// built lazily as we iterate, but the row set is fetched up front. We use the
-		// schema-portable Category API deliberately: categorylinks is mid-migration to
-		// linktarget across the supported MW versions, and its sortkey-offset
-		// paging can't be driven from the returned Titles — so a hand-rolled batched
-		// query would couple this script to the in-flight schema. The member set is just
-		// page rows; the expensive part — the per-page rebuild + primary-DB write — is
-		// what we pace below with waitForReplication().
+		// Category::getMembers() fetches every member up front, because its sortkey-offset
+		// paging can't be driven from the returned Titles. The set is just page rows; the
+		// expensive part is the per-page rebuild and its primary-DB write.
 		foreach ( $category->getMembers() as $title ) {
 			if ( !$title->canExist() ) {
 				continue;
@@ -80,7 +75,12 @@ class RefreshAggridData extends Maintenance {
 			}
 
 			$scanned++;
+			// One round per page, not per batch: a round keeps its replica snapshot and row
+			// locks until it commits, so a batch of parses could write rows older than a
+			// concurrent edit's. Committing also waits for replication.
+			$this->beginTransactionRound( __METHOD__ );
 			$extracted = $populator->rebuild( $pageId, $forceReparse );
+			$this->commitTransactionRound( __METHOD__ );
 			if ( $extracted !== null ) {
 				$refreshed++;
 				$inlineGrids += count( $extracted['inline'] );
@@ -89,7 +89,6 @@ class RefreshAggridData extends Maintenance {
 
 			if ( $scanned % $batchSize === 0 ) {
 				$this->output( "...scanned $scanned page(s)\n" );
-				$this->waitForReplication();
 			}
 		}
 

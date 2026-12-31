@@ -4,18 +4,18 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\AGGrid\Tests\Integration;
 
-use File;
-use MediaTransformOutput;
 use MediaWiki\Extension\AGGrid\Scribunto\LuaLibrary;
 use MediaWiki\Extension\Scribunto\Engines\LuaCommon\LuaEngine;
 use MediaWiki\Extension\Scribunto\Engines\LuaCommon\LuaError;
+use MediaWiki\FileRepo\File\File;
+use MediaWiki\FileRepo\RepoGroup;
 use MediaWiki\MainConfigNames;
+use MediaWiki\Media\MediaTransformOutput;
 use MediaWiki\Parser\Parser;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutputLinkTypes;
 use MediaWiki\Title\Title;
 use MediaWikiIntegrationTestCase;
-use RepoGroup;
 
 /**
  * @covers \MediaWiki\Extension\AGGrid\Scribunto\LuaLibrary

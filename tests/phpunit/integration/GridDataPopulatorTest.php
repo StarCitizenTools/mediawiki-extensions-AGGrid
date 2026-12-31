@@ -174,7 +174,7 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		$poa->method( 'getCachedParserOutput' )->willReturn( $this->olderParsoidParserOutput() );
 		$poa->expects( $this->once() )
 			->method( 'getParserOutput' )
-			->with( $this->anything(), $this->anything(), null, ParserOutputAccess::OPT_NO_CHECK_CACHE )
+			->with( $this->anything(), $this->anything(), null, [ ParserOutputAccess::OPT_NO_CHECK_CACHE => true ] )
 			->willReturn( Status::newGood( $this->cannedParserOutput() ) );
 
 		$extracted = $this->newPopulator( $poa, null, $this->pageFactoryUsing( $pageId, true ) )
@@ -201,6 +201,7 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		$poa->method( 'getCachedParserOutput' )->willReturn( null );
 		$poa->expects( $this->once() )
 			->method( 'getParserOutput' )
+			->with( $this->anything(), $this->anything(), null, [] )
 			->willReturn( Status::newGood( $po ) );
 
 		$pageId = $this->newPageId( 'AGGridPopulatorParse' );

@@ -4,10 +4,10 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\AGGrid\Hooks;
 
+use MediaWiki\Deferred\Hook\LinksUpdateCompleteHook;
 use MediaWiki\Extension\AGGrid\Service\GridDataStore;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
-use MediaWiki\Hook\LinksUpdateCompleteHook;
 
 /**
  * Flushes grids queued during the parse into the aggrid_data and aggrid_source tables.
