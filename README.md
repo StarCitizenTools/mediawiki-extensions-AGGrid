@@ -21,7 +21,7 @@ and query rows from [Semantic MediaWiki](https://www.semantic-mediawiki.org/) or
 
 ## 📋 Requirements
 
-- MediaWiki 1.43 or later
+- MediaWiki 1.47 or later
 - [Scribunto](https://www.mediawiki.org/wiki/Extension:Scribunto)
 
 ## 📦 Installation

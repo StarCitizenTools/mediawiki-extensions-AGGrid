@@ -65,7 +65,7 @@ class RefreshAggridData extends Maintenance {
 		// Category::getMembers() runs a single query for the members; Title objects are
 		// built lazily as we iterate, but the row set is fetched up front. We use the
 		// schema-portable Category API deliberately: categorylinks is mid-migration to
-		// linktarget across the supported MW versions (1.43+), and its sortkey-offset
+		// linktarget across the supported MW versions, and its sortkey-offset
 		// paging can't be driven from the returned Titles — so a hand-rolled batched
 		// query would couple this script to the in-flight schema. The member set is just
 		// page rows; the expensive part — the per-page rebuild + primary-DB write — is

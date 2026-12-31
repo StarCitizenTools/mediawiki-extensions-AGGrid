@@ -9,7 +9,7 @@
 	"type": "other",
 	"license-name": "GPL-3.0-or-later",
 	"requires": {
-		"MediaWiki": ">= 1.43.0",
+		"MediaWiki": ">= 1.47.0",
 		"extensions": {
 			"Scribunto": "*"
 		}
@@ -142,6 +142,14 @@
 				"ext.aggrid/ext.aggrid.less"
 			]
 		},
+		"ext.aggrid.lib": {
+			"scripts": [
+				"lib/ag-grid-community/ag-grid-community.min.js"
+			],
+			"debugScripts": [
+				"ext.aggrid/registerValidation.js"
+			]
+		},
 		"ext.aggrid": {
 			"packageFiles": [
 				"ext.aggrid/init.js",
@@ -155,12 +163,7 @@
 				"ext.aggrid/quickSearch.js",
 				"ext.aggrid/toolbar.js",
 				"ext.aggrid/csvExport.js",
-				"ext.aggrid/expand.js",
-				{
-					"name": "ext.aggrid/bundle.json",
-					"callback": "MediaWiki\\Extension\\AGGrid\\ResourceLoader\\Bundle::makePackageFile",
-					"versionCallback": "MediaWiki\\Extension\\AGGrid\\ResourceLoader\\Bundle::getVersionFilePath"
-				}
+				"ext.aggrid/expand.js"
 			],
 			"dependencies": [
 				"mediawiki.api",

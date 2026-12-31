@@ -14,6 +14,7 @@ jobs:
     with:
       project-type: extension
       project-name: AGGrid
+      mw-branch: REL1_47
       # extension.json requires Scribunto, and manageForeignResources loads
       # AGGrid through the extension registry, which enforces it.
       extra-extensions: Scribunto

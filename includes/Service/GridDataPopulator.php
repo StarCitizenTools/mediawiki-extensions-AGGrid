@@ -99,13 +99,10 @@ class GridDataPopulator {
 	 * a normal view uses, so the next view and the next REST hit are both cache hits and
 	 * the reparse cost stays bounded to one page-view-equivalent per parser-cache miss.
 	 *
-	 * The $options bitfield is passed as an int for MediaWiki 1.43 compatibility: the
-	 * array form and OPT_POOL_COUNTER are 1.45+, and the older int OPT_FOR_ARTICLE_VIEW
-	 * is deprecated (removable on master), so there is no single PoolCounter option
-	 * valid across all supported cores. We therefore forgo PoolCounter stampede
-	 * protection on this rare cold-cache fallback; the common path is the
-	 * getCachedParserOutput hit above, and a normal page view warms the cache (under its
-	 * own ArticleView pool work) before the REST hit, so the fallback rarely fires.
+	 * The fallback parse has no PoolCounter stampede protection (OPT_POOL_COUNTER). The
+	 * common path is the getCachedParserOutput hit above, and a normal page view warms
+	 * the cache (under its own ArticleView pool work) before the REST hit, so the
+	 * fallback rarely fires.
 	 *
 	 * @param int $pageId
 	 * @param bool $forceReparse
@@ -136,7 +133,7 @@ class GridDataPopulator {
 		}
 		if ( !$output instanceof ParserOutput ) {
 			// 0 = check the cache then parse-and-cache on miss; OPT_NO_CHECK_CACHE forces
-			// a fresh parse for --force-reparse. Both are ints (1.43-compatible).
+			// a fresh parse for --force-reparse.
 			$options = $forceReparse ? ParserOutputAccess::OPT_NO_CHECK_CACHE : 0;
 			$status = $this->parserOutputAccess->getParserOutput(
 				$pageRecord, $parserOptions, null, $options

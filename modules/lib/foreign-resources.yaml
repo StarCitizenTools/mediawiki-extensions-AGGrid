@@ -8,10 +8,8 @@ ag-grid-community:
   integrity: sha512-SE0FIZf7ThOEpxWdPjvf4extYWeMpCL9h/4r+m8On83SAzAeOo6Qss3AUNAYwQ+d4H1bsC5RNEaGwlTsm00KHg==
 
   dest:
-    # The minified UMD build (global `agGrid`). It is loaded from its static
-    # asset URL, NOT through load.php, because wikimedia/minify <= 2.10.0 mangles
-    # AG Grid's BigInt literals (0n -> "0 n"). BigInt support exists on the
-    # minify master branch but is unreleased; once a MediaWiki ships it, this can
-    # become a normal ResourceLoader `scripts` module again.
+    # The minified UMD build (global `agGrid`), served as the ext.aggrid.lib
+    # ResourceLoader module. Its BigInt literals need wikimedia/minify >= 2.11.0,
+    # which MediaWiki ships from 1.47.0.
     package/dist/ag-grid-community.min.js:
     package/LICENSE.txt:
