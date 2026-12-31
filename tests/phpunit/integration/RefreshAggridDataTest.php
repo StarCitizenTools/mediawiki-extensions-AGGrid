@@ -6,14 +6,17 @@ namespace MediaWiki\Extension\AGGrid\Tests\Integration;
 
 use MediaWiki\Extension\AGGrid\Maintenance\RefreshAggridData;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
+use MediaWiki\Parser\Parser;
 use MediaWiki\Tests\Maintenance\MaintenanceBaseTestCase;
+use MediaWiki\Title\Title;
 use Wikimedia\Rdbms\IMaintainableDatabase;
 
 require_once __DIR__ . '/../../../maintenance/refreshAggridData.php';
 
 /**
  * Runs the script against real parses, so it also covers GridDataPopulator's use of
- * ParserOutputAccess, which GridDataPopulatorTest mocks.
+ * ParserOutputAccess, which GridDataPopulatorTest mocks. The grids come from a tag hook
+ * rather than #invoke, so the test needs no Lua runtime.
  *
  * @covers \MediaWiki\Extension\AGGrid\Maintenance\RefreshAggridData
  * @covers \MediaWiki\Extension\AGGrid\Service\GridDataPopulator
@@ -45,18 +48,24 @@ class RefreshAggridDataTest extends MaintenanceBaseTestCase {
 	public function testFillsTheStoreForEveryPageWithAGrid( array $options ): void {
 		// Saving a page would fill the store too; leave that to the script.
 		$this->clearHook( 'LinksUpdateComplete' );
-		$this->editPage( 'Module:AGGridRefresh', <<<'LUA'
-			return { main = function ( frame )
-				return mw.ext.aggrid.render{
-					columnDefs = { { field = 'name' } },
-					rowData = { { name = frame.args[1] } },
-				}
-			end }
-			LUA
-		);
+		// <aggridrefreshgrid name="X"/>: an inline grid with one row { name: X }.
+		$renderer = $this->getServiceContainer()->getService( 'AGGrid.GridRenderer' );
+		$grid = static function ( $input, array $args, Parser $parser ) use ( $renderer ) {
+			$parser->addTrackingCategory( 'aggrid-tracking-category' );
+			return $renderer->render(
+				[ 'columnDefs' => [ [ 'field' => 'name' ] ], 'rowData' => [ [ 'name' => $args['name'] ] ] ],
+				$parser->getOutput(),
+				Title::newFromPageReference( $parser->getPage() )->getArticleID(),
+				$parser->getRevisionId(),
+				false
+			);
+		};
+		$this->setTemporaryHook( 'ParserFirstCallInit', static function ( Parser $parser ) use ( $grid ) {
+			$parser->setHook( 'aggridrefreshgrid', $grid );
+		} );
 		$pageIds = [];
 		foreach ( [ 'Aurora', 'Mustang' ] as $name ) {
-			$this->editPage( "AGGridRefresh$name", "{{#invoke:AGGridRefresh|main|$name}}" );
+			$this->editPage( "AGGridRefresh$name", "<aggridrefreshgrid name=\"$name\"/>" );
 			$pageIds[$name] = $this->getExistingTestPage( "AGGridRefresh$name" )->getId();
 		}
 		$store = $this->getServiceContainer()->getService( 'AGGrid.InlineDataStore' );
