@@ -81,6 +81,7 @@ jobs:
     with:
       project-type: extension
       project-name: AGGrid
+      mw-branch: REL1_47
       extra-extensions: Scribunto
       extra-composer-packages: mediawiki/semantic-media-wiki
       runner: ubuntu-24.04-arm
@@ -99,5 +100,12 @@ jobs:
     with:
       project-type: extension
       project-name: AGGrid
+      # The shared default matrix starts at MediaWiki 1.43; this extension needs 1.47.
+      matrix: >-
+        [
+          {"mw": "REL1_47", "php": "8.3", "coverage": "xdebug", "experimental": false},
+          {"mw": "REL1_47", "php": "8.5", "coverage": "none", "experimental": false},
+          {"mw": "master", "php": "8.6", "coverage": "none", "experimental": true}
+        ]
       extra-extensions: Scribunto
       runner: ubuntu-24.04-arm

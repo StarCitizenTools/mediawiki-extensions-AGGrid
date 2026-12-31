@@ -82,18 +82,14 @@ class GridRendererParserTest extends MediaWikiIntegrationTestCase {
 
 	private function parse( string $wikitext, bool $useParsoid ): array {
 		$options = ParserOptions::newFromAnon();
-		// setOption, not setUseParsoid(): on MediaWiki 1.43 that takes no argument and
-		// always selects Parsoid.
-		$options->setOption( 'useParsoid', $useParsoid );
+		$options->setUseParsoid( $useParsoid );
 		$output = $this->getServiceContainer()->getContentRenderer()->getParserOutput(
 			new WikitextContent( $wikitext ),
 			Title::makeTitle( NS_MAIN, 'AGGridParserTest' ),
 			null,
 			$options
 		);
-		$html = method_exists( $output, 'getContentHolderText' )
-			? $output->getContentHolderText()
-			: $output->getRawText();
+		$html = $output->getContentHolderText();
 		// Only Parsoid marks up sections with data-mw-section-id.
 		$this->assertSame(
 			$useParsoid,

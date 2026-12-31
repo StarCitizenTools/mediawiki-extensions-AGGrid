@@ -2,7 +2,7 @@
 
 ## Overview
 
-AGGrid is a MediaWiki extension (requires MW 1.43+) that provides a Scribunto/Lua library (`mw.ext.aggrid`) for rendering [AG Grid](https://www.ag-grid.com/) data grids on wiki pages. Lua passes an AG Grid `gridOptions` table; PHP emits a placeholder element carrying the config as JSON; a ResourceLoader module hydrates it client-side with the vendored AG Grid Community UMD bundle. Scribunto is a hard dependency.
+AGGrid is a MediaWiki extension (requires MW 1.47+) that provides a Scribunto/Lua library (`mw.ext.aggrid`) for rendering [AG Grid](https://www.ag-grid.com/) data grids on wiki pages. Lua passes an AG Grid `gridOptions` table; PHP emits a placeholder element carrying the config as JSON; a ResourceLoader module hydrates it client-side with the vendored AG Grid Community UMD bundle. Scribunto is a hard dependency.
 
 ## Verification
 

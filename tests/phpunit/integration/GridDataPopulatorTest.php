@@ -10,6 +10,7 @@ use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\InlineDataStore;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWiki\Page\ParserOutputAccess;
+use MediaWiki\Page\WikiPage;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
@@ -112,10 +113,8 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 	private function pageFactoryUsing( int $pageId, bool $useParsoid ): WikiPageFactory {
 		$real = $this->getServiceContainer()->getWikiPageFactory()->newFromID( $pageId );
 		$options = ParserOptions::newFromAnon();
-		// setOption, not setUseParsoid(): on MediaWiki 1.43 that takes no argument.
-		$options->setOption( 'useParsoid', $useParsoid );
-		// The real page's class: WikiPage is namespaced only from MediaWiki 1.44.
-		$page = $this->createMock( get_class( $real ) );
+		$options->setUseParsoid( $useParsoid );
+		$page = $this->createMock( WikiPage::class );
 		$page->method( 'exists' )->willReturn( true );
 		$page->method( 'toPageRecord' )->willReturn( $real->toPageRecord() );
 		$page->method( 'makeParserOptions' )->willReturn( $options );
