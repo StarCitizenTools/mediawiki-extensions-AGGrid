@@ -3,7 +3,7 @@
 // AG Grid theme colour params mapped to Codex design tokens (CSS variables).
 // The grid follows the wiki light/dark/OS scheme and skin colour
 // customisations through the cascade — no JS theme-syncing. Fallbacks are the
-// REL1_43 light token values, so skins without Codex tokens still render a
+// Codex light token values, so skins without Codex tokens still render a
 // usable light grid. Typography inherits the page font; AG Grid's concrete
 // fontSize/spacing defaults are kept (it needs them for row-height layout).
 const THEME_PARAMS = {
@@ -15,7 +15,7 @@ const THEME_PARAMS = {
 	headerTextColor: 'var(--color-base, #202122)',
 	accentColor: 'var(--color-progressive, #36c)',
 	rowHoverColor: 'var(--background-color-interactive-subtle, #f8f9fa)',
-	selectedRowBackgroundColor: 'var(--background-color-progressive-subtle, #f1f4fd)',
+	selectedRowBackgroundColor: 'var(--background-color-progressive-subtle, #e8eeff)',
 	fontFamily: 'inherit',
 	// Inherit the page color-scheme rather than AG Grid's default of "light", so
 	// the wrapper doesn't pin itself to light and light-dark() color tokens
