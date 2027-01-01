@@ -158,6 +158,7 @@
 				"ext.aggrid/lazyMount.js",
 				"ext.aggrid/renderers.js",
 				"ext.aggrid/registry.js",
+				"ext.aggrid/rest.js",
 				"ext.aggrid/format.js",
 				"ext.aggrid/setFilter.js",
 				"ext.aggrid/quickSearch.js",

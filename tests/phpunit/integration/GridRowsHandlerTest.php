@@ -8,7 +8,10 @@ use MediaWiki\Extension\AGGrid\Rest\GridRowsHandler;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\InlineDataStore;
+use MediaWiki\Extension\AGGrid\Service\ParseBusyException;
+use MediaWiki\Message\Message;
 use MediaWiki\Registration\ExtensionRegistry;
+use MediaWiki\Rest\LocalizedHttpException;
 use MediaWiki\Rest\RequestData;
 use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
 use MediaWiki\Tests\Unit\Permissions\MockAuthorityTrait;
@@ -57,10 +60,16 @@ class GridRowsHandlerTest extends MediaWikiIntegrationTestCase {
 	 *   (the store-miss fallback); null means the page has no obtainable parse.
 	 * @param bool $expectPopulate Whether the fallback may run at all.
 	 */
-	private function newHandler( ?array $populated = null, bool $expectPopulate = true ): GridRowsHandler {
+	private function newHandler(
+		?array $populated = null,
+		bool $expectPopulate = true,
+		bool $parserBusy = false
+	): GridRowsHandler {
 		$services = $this->getServiceContainer();
 		$populator = $this->createMock( GridDataPopulator::class );
-		if ( $expectPopulate ) {
+		if ( $parserBusy ) {
+			$populator->method( 'populateFromParse' )->willThrowException( new ParseBusyException() );
+		} elseif ( $expectPopulate ) {
 			$populator->method( 'populateFromParse' )->willReturn( $populated );
 		} else {
 			$populator->expects( $this->never() )->method( 'populateFromParse' );
@@ -171,6 +180,19 @@ class GridRowsHandlerTest extends MediaWikiIntegrationTestCase {
 		$handler = $this->newHandler( [ 'inline' => [ $aurora['hash'] => $aurora ], 'source' => [] ] );
 		$this->expectExceptionCode( 404 );
 		$this->executeHandler( $handler, $this->request( $pageId, self::grid( 'Stale' )['hash'], 0 ) );
+	}
+
+	public function testStoreMissWhileTheParserIsBusyIs503(): void {
+		$e = $this->executeHandlerAndGetHttpException(
+			$this->newHandler( parserBusy: true ),
+			$this->request( $this->seed(), self::grid( 'Carrack' )['hash'] )
+		);
+		$this->assertSame( 503, $e->getCode() );
+		$this->assertInstanceOf( LocalizedHttpException::class, $e );
+		$this->assertTrue(
+			Message::newFromSpecifier( $e->getMessageValue() )->exists(),
+			'The error message is defined'
+		);
 	}
 
 	public function testStoreMissWithNoParseIs404(): void {

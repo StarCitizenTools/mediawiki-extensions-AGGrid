@@ -12,6 +12,7 @@ use MediaWiki\Extension\AGGrid\DataSource\CachePolicy;
 use MediaWiki\Extension\AGGrid\DataSource\GridPage;
 use MediaWiki\Extension\AGGrid\Rest\GridPageHandler;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
+use MediaWiki\Extension\AGGrid\Service\ParseBusyException;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWiki\Message\Message;
 use MediaWiki\Permissions\Authority;
@@ -53,7 +54,8 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		?BackendDataSource $dataSource,
 		bool $anonCanRead = true,
 		bool $titleExists = true,
-		?array $populated = null
+		?array $populated = null,
+		bool $parserBusy = false
 	): GridPageHandler {
 		$title = $this->createMock( Title::class );
 		$title->method( 'getPrefixedText' )->willReturn( 'AGGridPageFixture' );
@@ -85,7 +87,11 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		);
 
 		$populator = $this->createMock( GridDataPopulator::class );
-		$populator->method( 'populateFromParse' )->willReturn( $populated );
+		if ( $parserBusy ) {
+			$populator->method( 'populateFromParse' )->willThrowException( new ParseBusyException() );
+		} else {
+			$populator->method( 'populateFromParse' )->willReturn( $populated );
+		}
 
 		return new GridPageHandler(
 			$registry,
@@ -230,6 +236,19 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 		$body = json_decode( (string)$response->getBody(), true );
 		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $body['rows'] );
+	}
+
+	public function testStoreMissWhileTheParserIsBusyIs503(): void {
+		$e = $this->executeHandlerAndGetHttpException(
+			$this->newHandler( null, null, parserBusy: true ),
+			$this->request()
+		);
+		$this->assertSame( 503, $e->getCode() );
+		$this->assertInstanceOf( LocalizedHttpException::class, $e );
+		$this->assertTrue(
+			Message::newFromSpecifier( $e->getMessageValue() )->exists(),
+			'The error message is defined'
+		);
 	}
 
 	public function testStoreMissWithTokenNotInParseIs404(): void {

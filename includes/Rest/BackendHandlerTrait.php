@@ -43,6 +43,7 @@ use Wikimedia\Message\MessageValue;
  * @method \MediaWiki\Permissions\Authority getAuthority()
  */
 trait BackendHandlerTrait {
+	use GridHandlerTrait;
 
 	/**
 	 * Resolve a Title from a page ID, throwing 404 if it does not exist.
@@ -69,7 +70,8 @@ trait BackendHandlerTrait {
 	}
 
 	/**
-	 * Load the stored source spec for (pageId, token), throwing 404 on null.
+	 * Load the stored source spec for (pageId, token), throwing 404 on null, or 503 when
+	 * finding it needs a parse that too many requests already wait for.
 	 *
 	 * The token is the grid's content key (the sha1 of its query spec). It is the only
 	 * lookup key: the positional index the legacy route carries is ignored, because old
@@ -87,7 +89,7 @@ trait BackendHandlerTrait {
 				// Store miss: a backend grid added via a transcluded template (no per-page
 				// edit) was never flushed to aggrid_source — see issue #31. Repopulate from
 				// the page's current parse and use the queued spec for this request.
-				$extracted = $this->populator->populateFromParse( $pageid );
+				$extracted = $this->populateOrThrow( $pageid );
 				if ( $extracted !== null && array_key_exists( $token, $extracted['source'] ) ) {
 					$grid = $extracted['source'][$token];
 					// Match SourceSpecStore::getSource()'s shape (the extracted spec also

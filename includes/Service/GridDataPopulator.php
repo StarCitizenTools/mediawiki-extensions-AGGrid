@@ -43,24 +43,25 @@ class GridDataPopulator {
 	/**
 	 * Serve-and-schedule path for the REST handlers.
 	 *
-	 * Reads the page's current parse and returns the queued grids so the caller can
-	 * serve the requested grid in THIS response — the client mounts an error overlay
-	 * on a 404 and never retries within the page view, so the first request must
-	 * itself succeed. The store write is deferred to POSTSEND (so it never blocks the
-	 * GET) and re-derived at flush time rather than persisting the rows read here, so it
-	 * does not overwrite a concurrent edit's LinksUpdate with stale rows. It also re-checks
-	 * page existence at flush time (extract() returns null for a missing page), so a page
-	 * deleted in the meantime is generally not resurrected — and any rows that do slip
-	 * through a lagged replica read are unreachable anyway, since no title resolves to a
-	 * deleted page.
+	 * Reads the page's current parse and returns the queued grids so the caller can serve the
+	 * requested grid in THIS response — the client mounts an error overlay on a 404 and never
+	 * retries it within the page view, so a grid the page has must not 404 on its first
+	 * request. (It does retry the 503 that a busy parse becomes.) The store write is deferred
+	 * to POSTSEND (so it never blocks the GET) and re-derived at flush time rather than
+	 * persisting the rows read here, so it does not overwrite a concurrent edit's LinksUpdate
+	 * with stale rows. It also re-checks page existence at flush time (extract() returns null
+	 * for a missing page), so a page deleted in the meantime is generally not resurrected —
+	 * and any rows that do slip through a lagged replica read are unreachable anyway, since no
+	 * title resolves to a deleted page.
 	 *
 	 * @param int $pageId
 	 * @return array{inline: array<string,array>, source: array<string,array>}|null
 	 *   The queued grids keyed by content key (the handle's token), or null when the
 	 *   page has no obtainable ParserOutput (missing page or failed parse).
+	 * @throws ParseBusyException
 	 */
 	public function populateFromParse( int $pageId ): ?array {
-		$extracted = $this->extract( $pageId );
+		$extracted = $this->extract( $pageId, usePool: true );
 		if ( $extracted === null ) {
 			return null;
 		}
@@ -99,16 +100,18 @@ class GridDataPopulator {
 	 * a normal view uses, so the next view and the next REST hit are both cache hits and
 	 * the reparse cost stays bounded to one page-view-equivalent per parser-cache miss.
 	 *
-	 * The fallback parse has no PoolCounter stampede protection (OPT_POOL_COUNTER). The
-	 * common path is the getCachedParserOutput hit above, and a normal page view warms
-	 * the cache (under its own ArticleView pool work) before the REST hit, so the
-	 * fallback rarely fires.
+	 * With $usePool, simultaneous fallback parses of a page share one parse through
+	 * PoolCounter, on wikis that configure core's pool for REST requests (HtmlRestApi).
+	 * That pool is separate from ArticleView's, so grid requests cannot fill the queue
+	 * that page views wait in.
 	 *
 	 * @param int $pageId
 	 * @param bool $forceReparse
+	 * @param bool $usePool
 	 * @return array{inline: array<string,array>, source: array<string,array>}|null
+	 * @throws ParseBusyException If $usePool and the pool's queue is full or the wait timed out.
 	 */
-	private function extract( int $pageId, bool $forceReparse = false ): ?array {
+	private function extract( int $pageId, bool $forceReparse = false, bool $usePool = false ): ?array {
 		$wikiPage = $this->wikiPageFactory->newFromID( $pageId );
 		if ( !$wikiPage || !$wikiPage->exists() ) {
 			return null;
@@ -135,9 +138,15 @@ class GridDataPopulator {
 			// No options = check the cache then parse-and-cache on miss; OPT_NO_CHECK_CACHE
 			// forces a fresh parse for --force-reparse.
 			$options = $forceReparse ? [ ParserOutputAccess::OPT_NO_CHECK_CACHE => true ] : [];
+			if ( $usePool ) {
+				$options[ParserOutputAccess::OPT_POOL_COUNTER] = ParserOutputAccess::POOL_COUNTER_REST_API;
+			}
 			$status = $this->parserOutputAccess->getParserOutput(
 				$pageRecord, $parserOptions, null, $options
 			);
+			if ( $status->hasMessage( 'pool-timeout' ) || $status->hasMessage( 'pool-queuefull' ) ) {
+				throw new ParseBusyException( "AGGrid: too many requests are waiting to parse page $pageId" );
+			}
 			$output = $status->getValue();
 		}
 		if ( !$output instanceof ParserOutput ) {
