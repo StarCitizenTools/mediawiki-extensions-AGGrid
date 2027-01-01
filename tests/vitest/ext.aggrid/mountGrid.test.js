@@ -931,6 +931,61 @@ describe( 'mountGrid', () => {
 		delete global.mw.Rest;
 	} );
 
+	describe( 'when the HTML is older than the grid data', () => {
+		const notFound = { then: ( onDone, onFail ) => onFail( 'http', { xhr: { status: 404 } } ) };
+		const configGet = global.mw.config.get;
+		let get;
+
+		// The helpers give every grid the same token.
+		function addGrid( makeElement, token ) {
+			const el = makeElement( '{"columnDefs":[{"field":"name"}]}' );
+			el.setAttribute( 'data-mw-aggrid-token', token );
+			document.body.appendChild( el );
+			return el;
+		}
+
+		async function mountAndGetOptions( el ) {
+			mountGrid( el );
+			await new Promise( ( r ) => {
+				setTimeout( r, 0 );
+			} );
+			return global.agGrid.createGrid.mock.calls[ 0 ][ 1 ];
+		}
+
+		beforeEach( () => {
+			global.mw.config.get = ( key ) => ( key === 'wgRevisionId' ? 12 : null );
+			get = vi.fn().mockReturnValueOnce( notFound ).mockResolvedValue( { rows: [ { name: 'Now' } ] } );
+			mockRest( get );
+		} );
+
+		afterEach( () => {
+			global.mw.config.get = configGet;
+			delete global.mw.Rest;
+			document.body.textContent = '';
+		} );
+
+		it( 'asks again with the revision for the only inline grid', async () => {
+			const el = addGrid( makeHandleEl, 'old' );
+			addGrid( makeBackendEl, 'spec' );
+			const opts = await mountAndGetOptions( el );
+
+			expect( get.mock.calls ).toEqual( [
+				[ '/aggrid/v0/grid/7/old/rows' ],
+				[ '/aggrid/v0/grid/7/old/rows?revid=12' ]
+			] );
+			expect( opts.rowData ).toEqual( [ { name: 'Now' } ] );
+		} );
+
+		it( 'shows the error when the HTML has another inline grid', async () => {
+			const el = addGrid( makeHandleEl, 'old' );
+			addGrid( makeHandleEl, 'other' );
+			const opts = await mountAndGetOptions( el );
+
+			expect( get ).toHaveBeenCalledTimes( 1 );
+			expect( opts.overlayNoRowsTemplate ).toContain( 'aggrid-error-load' );
+		} );
+	} );
+
 	it( 'mounts an error overlay when the row fetch fails', async () => {
 		const get = vi.fn().mockRejectedValue( new Error( 'network' ) );
 		const RestMock = vi.fn();

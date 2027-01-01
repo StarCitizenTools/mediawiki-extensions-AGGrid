@@ -62,6 +62,7 @@ class GridRowsHandler extends SimpleHandler {
 
 		// Anything but a content key names no grid; 404 without touching the store or parser.
 		$rows = null;
+		$outdated = false;
 		if ( GridRenderer::isContentKey( $token ) ) {
 			$rows = $this->store->getRows( $pageid, $token );
 			// Not stored: re-derive from the page's CURRENT parse. This covers a grid added via a
@@ -69,13 +70,22 @@ class GridRowsHandler extends SimpleHandler {
 			// (SMW's ParserCachePurgeJob re-parses the page to new rows but never runs
 			// LinksUpdateComplete), and replica lag. populateFromParse reads the current
 			// ParserOutput and schedules a deferred aggrid_data rebuild, so later requests hit
-			// the store. A token absent from the current parse too (HTML older than the page's
-			// current content) is a 404: no other grid's rows are a safe substitute.
+			// the store.
 			if ( $rows === null ) {
 				$extracted = $this->populateOrThrow( $pageid );
-				// array_key_exists (not truthiness) so a real zero-row grid serves [] rather than 404ing.
-				if ( $extracted !== null && array_key_exists( $token, $extracted['inline'] ) ) {
-					$rows = $extracted['inline'][$token]['rows'];
+				$inline = $extracted['inline'] ?? [];
+				if ( isset( $inline[$token] ) ) {
+					$rows = $inline[$token]['rows'];
+				} elseif (
+					count( $inline ) === 1 &&
+					$this->getValidatedParams()['revid'] === $title->getLatestRevID()
+				) {
+					// The HTML (e.g. from a CDN) is older than the data behind its grid. The page has
+					// not been edited since, so the token means its only inline grid: serve the current
+					// rows. An old revision, or a page with more grids, stays a 404 rather than risk
+					// showing the wrong data.
+					$rows = reset( $inline )['rows'];
+					$outdated = true;
 				}
 			}
 		}
@@ -88,14 +98,12 @@ class GridRowsHandler extends SimpleHandler {
 
 		$response = $this->getResponseFactory()->createJson( [ 'rows' => $rows ] );
 
-		$anonCanRead = $this->permissionManager->userCan(
-			'read', $this->userFactory->newAnonymous(), $title
-		);
-		if ( !$anonCanRead ) {
+		if ( $outdated ) {
+			$response->setHeader( 'Cache-Control', 'no-store' );
+		} elseif ( !$this->permissionManager->userCan( 'read', $this->userFactory->newAnonymous(), $title ) ) {
 			$response->setHeader( 'Cache-Control', 'private, max-age=0' );
 		} else {
-			// The URL's token is the hash of exactly these rows, so this URL can only ever serve
-			// them: safe to cache at the anon/CDN edge.
+			// The URL's token is the hash of exactly these rows: safe to cache at the anon/CDN edge.
 			$policy = $this->cachePolicyResolver->forSource( 'inline' );
 			$response->setHeader( 'Cache-Control', $policy->toPublicCacheControl() );
 		}
@@ -116,6 +124,12 @@ class GridRowsHandler extends SimpleHandler {
 				self::PARAM_SOURCE => 'path',
 				ParamValidator::PARAM_TYPE => 'string',
 				ParamValidator::PARAM_REQUIRED => true,
+			],
+			// The page revision the client's HTML shows. Only used when the token is outdated.
+			'revid' => [
+				self::PARAM_SOURCE => 'query',
+				ParamValidator::PARAM_TYPE => 'integer',
+				ParamValidator::PARAM_REQUIRED => false,
 			],
 			// Only in the legacy route's path; ignored (see the class doc).
 			'index' => [

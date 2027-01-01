@@ -7,17 +7,18 @@ const BUSY_RETRY_DELAYS = [ 1000, 2000, 4000, 8000 ];
  * already waiting for this page to be parsed. Any other failure rejects at once.
  *
  * @param {string} path REST path, including any query string.
- * @return {Promise<Object>} The response data; rejects with mw.Rest's error code.
+ * @return {Promise<Object>} The response data; rejects with { code, status }: mw.Rest's error
+ *   code and the HTTP status, if there was a response.
  */
 function restGet( path ) {
 	return new Promise( ( resolve, reject ) => {
 		const attempt = ( retries ) => {
 			new mw.Rest().get( path ).then( resolve, ( code, details ) => {
-				const busy = details && details.xhr && details.xhr.status === 503;
-				if ( busy && retries < BUSY_RETRY_DELAYS.length ) {
+				const status = details && details.xhr && details.xhr.status;
+				if ( status === 503 && retries < BUSY_RETRY_DELAYS.length ) {
 					setTimeout( () => attempt( retries + 1 ), BUSY_RETRY_DELAYS[ retries ] );
 				} else {
-					reject( code );
+					reject( { code, status } );
 				}
 			} );
 		};
