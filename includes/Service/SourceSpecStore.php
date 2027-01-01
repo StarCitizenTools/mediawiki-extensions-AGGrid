@@ -43,13 +43,11 @@ class SourceSpecStore {
 			return;
 		}
 
-		// With nothing stored, a DELETE would only lock the gap where the page's rows go,
-		// and pages saved for the first time at the same moment would deadlock on it.
+		// With nothing stored, a DELETE would only lock the gap where the page's rows go, until
+		// the transaction ends. Requests storing different pages for the first time would then
+		// deadlock on each other's INSERT.
 		if ( $existing ) {
-			$dbw->newDeleteQueryBuilder()
-				->deleteFrom( 'aggrid_source' )
-				->where( [ 'ags_page_id' => $pageId ] )
-				->caller( __METHOD__ )->execute();
+			$this->deleteForPage( $pageId );
 		}
 
 		if ( !$byHash ) {

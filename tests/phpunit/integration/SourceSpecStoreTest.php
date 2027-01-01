@@ -10,7 +10,6 @@ use MediaWikiIntegrationTestCase;
 use Wikimedia\Rdbms\IConnectionProvider;
 use Wikimedia\Rdbms\IDatabase;
 use Wikimedia\Rdbms\IMaintainableDatabase;
-use Wikimedia\Rdbms\SelectQueryBuilder;
 
 /**
  * @covers \MediaWiki\Extension\AGGrid\Service\SourceSpecStore
@@ -70,8 +69,8 @@ class SourceSpecStoreTest extends MediaWikiIntegrationTestCase {
 
 		// A request that read the page's rows before the ones above were stored.
 		$dbw = $this->createMock( IDatabase::class );
-		$dbw->method( 'newSelectQueryBuilder' )->willReturn( new SelectQueryBuilder( $dbw ) );
-		$dbw->method( 'selectFieldValues' )->willReturn( [] );
+		$dbw->method( 'newSelectQueryBuilder' )
+			->willReturn( $this->getDb()->newSelectQueryBuilder()->where( '1=0' ) );
 		$dbw->expects( $this->never() )->method( 'newDeleteQueryBuilder' );
 		$dbw->expects( $this->once() )->method( 'newInsertQueryBuilder' )
 			->willReturn( $this->getDb()->newInsertQueryBuilder() );
