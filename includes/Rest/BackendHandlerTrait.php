@@ -60,7 +60,7 @@ trait BackendHandlerTrait {
 	 * Assert the current requester has read access to $title, throwing 403 otherwise.
 	 */
 	private function assertCanRead( Title $title ): void {
-		if ( !$this->getAuthority()->probablyCan( 'read', $title ) ) {
+		if ( !$this->getAuthority()->authorizeRead( 'read', $title ) ) {
 			throw new LocalizedHttpException(
 				new MessageValue( 'rest-permission-denied-title', [ $title->getPrefixedText() ] ),
 				403

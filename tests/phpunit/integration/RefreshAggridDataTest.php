@@ -52,11 +52,13 @@ class RefreshAggridDataTest extends MaintenanceBaseTestCase {
 		$renderer = $this->getServiceContainer()->getService( 'AGGrid.GridRenderer' );
 		$grid = static function ( $input, array $args, Parser $parser ) use ( $renderer ) {
 			$parser->addTrackingCategory( 'aggrid-tracking-category' );
+			$title = Title::newFromPageReference( $parser->getPage() );
 			return $renderer->render(
 				[ 'columnDefs' => [ [ 'field' => 'name' ] ], 'rowData' => [ [ 'name' => $args['name'] ] ] ],
 				$parser->getOutput(),
-				Title::newFromPageReference( $parser->getPage() )->getArticleID(),
-				$parser->getRevisionId(),
+				$title->getArticleID(),
+				// As in LuaLibrary: SMW parses the page mid-save, before the parser has a revision id.
+				$parser->getRevisionId() ?: $title->getLatestRevID(),
 				false
 			);
 		};

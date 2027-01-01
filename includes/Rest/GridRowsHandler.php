@@ -52,7 +52,7 @@ class GridRowsHandler extends SimpleHandler {
 		if ( !$title ) {
 			throw new LocalizedHttpException( new MessageValue( 'rest-nonexistent-title' ), 404 );
 		}
-		if ( !$this->getAuthority()->probablyCan( 'read', $title ) ) {
+		if ( !$this->getAuthority()->authorizeRead( 'read', $title ) ) {
 			throw new LocalizedHttpException(
 				new MessageValue( 'rest-permission-denied-title', [ $title->getPrefixedText() ] ),
 				403

@@ -66,7 +66,7 @@ class GridValuesHandler extends SimpleHandler {
 			$result = $dataSource->getColumnValues( $pageid, $token, $column, $source['spec'] );
 		} catch ( RuntimeException ) {
 			// Do not leak the backend exception message or stack to the client.
-			throw new LocalizedHttpException( new MessageValue( 'rest-bad-request' ), 400 );
+			throw new LocalizedHttpException( new MessageValue( 'aggrid-rest-query-failed' ), 400 );
 		}
 
 		$response = $this->getResponseFactory()->createJson( [

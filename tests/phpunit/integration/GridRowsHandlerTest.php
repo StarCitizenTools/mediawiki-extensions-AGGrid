@@ -199,6 +199,30 @@ class GridRowsHandlerTest extends MediaWikiIntegrationTestCase {
 		);
 	}
 
+	public function testForbiddenWhenAnExpensivePermissionHookDeniesRead(): void {
+		// Core skips this hook in the quick check behind probablyCan().
+		$pageId = $this->seed();
+		$this->setTemporaryHook(
+			'getUserPermissionsErrorsExpensive',
+			static function ( $title, $user, $action, &$result ) {
+				if ( $action === 'read' ) {
+					$result = [ 'badaccess-group0' ];
+					return false;
+				}
+			}
+		);
+		$this->expectExceptionCode( 403 );
+		$this->executeHandler(
+			$this->newHandler(),
+			$this->request( $pageId, self::grid( 'Aurora' )['hash'] ),
+			[],
+			[],
+			[],
+			[],
+			$this->getTestUser()->getAuthority()
+		);
+	}
+
 	public function testUnknownPageIs404(): void {
 		$this->expectExceptionCode( 404 );
 		$this->executeHandler( $this->newHandler(), $this->request( 999999, self::grid( 'Aurora' )['hash'] ) );
