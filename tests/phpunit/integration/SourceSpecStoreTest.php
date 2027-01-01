@@ -7,7 +7,10 @@ namespace MediaWiki\Extension\AGGrid\Tests\Integration;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWikiIntegrationTestCase;
+use Wikimedia\Rdbms\IConnectionProvider;
+use Wikimedia\Rdbms\IDatabase;
 use Wikimedia\Rdbms\IMaintainableDatabase;
+use Wikimedia\Rdbms\SelectQueryBuilder;
 
 /**
  * @covers \MediaWiki\Extension\AGGrid\Service\SourceSpecStore
@@ -56,6 +59,27 @@ class SourceSpecStoreTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( [ 'source' => 'bucket', 'spec' => $bar['spec'] ], $store->getSource( 100, $bar['hash'] ) );
 		$this->assertNull( $store->getSource( 100, sha1( 'unknown' ) ), 'unknown key → null' );
 		$this->assertNull( $store->getSource( 999, $foo['hash'] ), 'unknown page → null' );
+	}
+
+	public function testLosingTheRaceToStoreAPageIsHarmless(): void {
+		$grids = $this->keyed( [
+			$this->grid( 'smw', [ 'query' => '[[Category:Foo]]' ] ),
+			$this->grid( 'bucket', [ 'bucket' => 'bar' ] ),
+		] );
+		$this->store()->replaceForPage( 100, $grids );
+
+		// A request that read the page's rows before the ones above were stored.
+		$dbw = $this->createMock( IDatabase::class );
+		$dbw->method( 'newSelectQueryBuilder' )->willReturn( new SelectQueryBuilder( $dbw ) );
+		$dbw->method( 'selectFieldValues' )->willReturn( [] );
+		$dbw->expects( $this->never() )->method( 'newDeleteQueryBuilder' );
+		$dbw->expects( $this->once() )->method( 'newInsertQueryBuilder' )
+			->willReturn( $this->getDb()->newInsertQueryBuilder() );
+		$dbProvider = $this->createMock( IConnectionProvider::class );
+		$dbProvider->method( 'getPrimaryDatabase' )->willReturn( $dbw );
+		( new SourceSpecStore( $dbProvider ) )->replaceForPage( 100, $grids );
+
+		$this->assertSame( [ 0, 1 ], $this->storedIndices( 100 ) );
 	}
 
 	public function testIdenticalSpecsAreStoredOnce(): void {
