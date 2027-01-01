@@ -8,7 +8,10 @@ use MediaWiki\Extension\AGGrid\Rest\GridRowsHandler;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\InlineDataStore;
+use MediaWiki\Extension\AGGrid\Service\ParseBusyException;
+use MediaWiki\Message\Message;
 use MediaWiki\Registration\ExtensionRegistry;
+use MediaWiki\Rest\LocalizedHttpException;
 use MediaWiki\Rest\RequestData;
 use MediaWiki\Tests\Rest\Handler\HandlerTestTrait;
 use MediaWiki\Tests\Unit\Permissions\MockAuthorityTrait;
@@ -171,6 +174,31 @@ class GridRowsHandlerTest extends MediaWikiIntegrationTestCase {
 		$handler = $this->newHandler( [ 'inline' => [ $aurora['hash'] => $aurora ], 'source' => [] ] );
 		$this->expectExceptionCode( 404 );
 		$this->executeHandler( $handler, $this->request( $pageId, self::grid( 'Stale' )['hash'], 0 ) );
+	}
+
+	public function testStoreMissWhileTheParserIsBusyIs503(): void {
+		$pageId = $this->seed();
+		$populator = $this->createMock( GridDataPopulator::class );
+		$populator->method( 'populateFromParse' )->willThrowException( new ParseBusyException() );
+		$services = $this->getServiceContainer();
+		$handler = new GridRowsHandler(
+			$services->getService( 'AGGrid.InlineDataStore' ),
+			$services->getPermissionManager(),
+			$services->getTitleFactory(),
+			$services->getUserFactory(),
+			$populator,
+			$services->getService( 'AGGrid.CachePolicyResolver' )
+		);
+		try {
+			$this->executeHandler( $handler, $this->request( $pageId, self::grid( 'Carrack' )['hash'] ) );
+			$this->fail( 'Expected a 503 to be thrown' );
+		} catch ( LocalizedHttpException $e ) {
+			$this->assertSame( 503, $e->getCode() );
+			$this->assertTrue(
+				Message::newFromSpecifier( $e->getMessageValue() )->exists(),
+				'The error message is defined'
+			);
+		}
 	}
 
 	public function testStoreMissWithNoParseIs404(): void {

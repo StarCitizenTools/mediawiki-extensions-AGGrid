@@ -8,12 +8,16 @@ use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\InlineDataStore;
+use MediaWiki\Extension\AGGrid\Service\ParseBusyException;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
+use MediaWiki\MainConfigNames;
 use MediaWiki\Page\ParserOutputAccess;
 use MediaWiki\Page\WikiPage;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\PoolCounter\PoolCounter;
+use MediaWiki\PoolCounter\PoolCounterFactory;
 use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Status\Status;
 use MediaWikiIntegrationTestCase;
@@ -208,6 +212,47 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 		$this->newPopulator( $poa )->rebuild( $pageId );
 
 		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $this->storedAurora( $pageId ) );
+	}
+
+	public function testRequestsParseInTheRestPool(): void {
+		$poa = $this->createMock( ParserOutputAccess::class );
+		// The second read is the deferred store write's: by then the parse is cached.
+		$poa->method( 'getCachedParserOutput' )
+			->willReturnOnConsecutiveCalls( null, $this->cannedParserOutput() );
+		$poa->expects( $this->once() )
+			->method( 'getParserOutput' )
+			->with( $this->anything(), $this->anything(), null, [
+				ParserOutputAccess::OPT_POOL_COUNTER => ParserOutputAccess::POOL_COUNTER_REST_API,
+			] )
+			->willReturn( Status::newGood( $this->cannedParserOutput() ) );
+
+		$extracted = $this->newPopulator( $poa )->populateFromParse( $this->newPageId( 'AGGridPopulatorPool' ) );
+		$this->assertSame( [ self::aurora()['hash'] ], array_keys( $extracted['inline'] ) );
+	}
+
+	/**
+	 * Uses core's real pool handling, so it fails if core renames the errors.
+	 *
+	 * @dataProvider provideBusyPoolStates
+	 */
+	public function testBusyPoolThrows( int $state ): void {
+		$pageId = $this->newPageId( 'AGGridPopulatorBusy' );
+		$pool = $this->createMock( PoolCounter::class );
+		$pool->method( 'getType' )->willReturn( ParserOutputAccess::POOL_COUNTER_REST_API );
+		$pool->method( 'acquireForAnyone' )->willReturn( Status::newGood( $state ) );
+		$factory = $this->createMock( PoolCounterFactory::class );
+		$factory->method( 'create' )->willReturn( $pool );
+		$this->setService( 'PoolCounterFactory', $factory );
+		$this->overrideConfigValue( MainConfigNames::ParserCacheType, CACHE_NONE );
+
+		$populator = $this->newPopulator( $this->getServiceContainer()->getParserOutputAccess() );
+		$this->expectException( ParseBusyException::class );
+		$populator->populateFromParse( $pageId );
+	}
+
+	public static function provideBusyPoolStates(): iterable {
+		yield 'timed out' => [ PoolCounter::TIMEOUT ];
+		yield 'queue full' => [ PoolCounter::QUEUE_FULL ];
 	}
 
 	public function testFailedParseReturnsNullAndWritesNothing(): void {

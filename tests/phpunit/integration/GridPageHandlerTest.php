@@ -12,6 +12,7 @@ use MediaWiki\Extension\AGGrid\DataSource\CachePolicy;
 use MediaWiki\Extension\AGGrid\DataSource\GridPage;
 use MediaWiki\Extension\AGGrid\Rest\GridPageHandler;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
+use MediaWiki\Extension\AGGrid\Service\ParseBusyException;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWiki\Message\Message;
 use MediaWiki\Permissions\Authority;
@@ -230,6 +231,33 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 		$body = json_decode( (string)$response->getBody(), true );
 		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $body['rows'] );
+	}
+
+	public function testStoreMissWhileTheParserIsBusyIs503(): void {
+		$populator = $this->createMock( GridDataPopulator::class );
+		$populator->method( 'populateFromParse' )->willThrowException( new ParseBusyException() );
+		$title = $this->createMock( Title::class );
+		$titleFactory = $this->createMock( TitleFactory::class );
+		$titleFactory->method( 'newFromID' )->willReturn( $title );
+
+		$handler = new GridPageHandler(
+			$this->createMock( BackendRegistry::class ),
+			$this->createMock( SourceSpecStore::class ),
+			$this->createMock( PermissionManager::class ),
+			$titleFactory,
+			$this->createMock( UserFactory::class ),
+			$populator
+		);
+		try {
+			$this->executeHandler( $handler, $this->request() );
+			$this->fail( 'Expected a 503 to be thrown' );
+		} catch ( LocalizedHttpException $e ) {
+			$this->assertSame( 503, $e->getCode() );
+			$this->assertTrue(
+				Message::newFromSpecifier( $e->getMessageValue() )->exists(),
+				'The error message is defined'
+			);
+		}
 	}
 
 	public function testStoreMissWithTokenNotInParseIs404(): void {
