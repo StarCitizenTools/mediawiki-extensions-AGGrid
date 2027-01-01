@@ -100,13 +100,21 @@ class GridRowsHandlerTest extends MediaWikiIntegrationTestCase {
 	 * @param string $token
 	 * @param int|null $index The positional index the legacy route carries, or null for the
 	 *   index-free route.
+	 * @param int|null $revId The revision the client's HTML shows.
 	 */
-	private function request( int $pageId, string $token, ?int $index = null ): RequestData {
+	private function request( int $pageId, string $token, ?int $index = null, ?int $revId = null ): RequestData {
 		$pathParams = [ 'pageid' => $pageId, 'token' => $token ];
 		if ( $index !== null ) {
 			$pathParams['index'] = $index;
 		}
-		return new RequestData( [ 'pathParams' => $pathParams ] );
+		return new RequestData( [
+			'pathParams' => $pathParams,
+			'queryParams' => $revId === null ? [] : [ 'revid' => $revId ],
+		] );
+	}
+
+	private function latestRevId( int $pageId ): int {
+		return $this->getServiceContainer()->getTitleFactory()->newFromID( $pageId )->getLatestRevID();
 	}
 
 	private function rows( $response ): array {
@@ -172,14 +180,46 @@ class GridRowsHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( [], $this->rows( $response ) );
 	}
 
-	public function testTokenInNeitherStoreNorParseIs404(): void {
-		// The HTML is older than the page's current content. No other grid's rows are a
-		// safe substitute, so this is a 404 rather than whatever grid shares a position.
+	public function testOutdatedTokenGetsTheCurrentRowsOfThePagesOnlyGrid(): void {
+		// The HTML (e.g. from a CDN) shows the latest revision, but its data has changed since.
+		$pageId = $this->seed();
+		$carrack = self::grid( 'Carrack' );
+		$response = $this->executeHandler(
+			$this->newHandler( [ 'inline' => [ $carrack['hash'] => $carrack ], 'source' => [] ] ),
+			$this->request( $pageId, self::grid( 'Stale' )['hash'], revId: $this->latestRevId( $pageId ) )
+		);
+
+		$this->assertSame( [ [ 'name' => 'Carrack' ] ], $this->rows( $response ) );
+		$this->assertSame( 'no-store', $response->getHeaderLine( 'Cache-Control' ) );
+	}
+
+	public function testOutdatedTokenIs404WhenThePageHasSeveralGrids(): void {
 		$pageId = $this->seed();
 		$aurora = self::grid( 'Aurora' );
-		$handler = $this->newHandler( [ 'inline' => [ $aurora['hash'] => $aurora ], 'source' => [] ] );
+		$borealis = self::grid( 'Borealis' );
+		$handler = $this->newHandler( [
+			'inline' => [ $aurora['hash'] => $aurora, $borealis['hash'] => $borealis ],
+			'source' => [],
+		] );
 		$this->expectExceptionCode( 404 );
-		$this->executeHandler( $handler, $this->request( $pageId, self::grid( 'Stale' )['hash'], 0 ) );
+		$this->executeHandler(
+			$handler,
+			$this->request( $pageId, self::grid( 'Stale' )['hash'], revId: $this->latestRevId( $pageId ) )
+		);
+	}
+
+	public function testOutdatedTokenIs404UnlessTheLatestRevisionIsShown(): void {
+		// An old revision must not show today's rows as its own.
+		$pageId = $this->seed();
+		$carrack = self::grid( 'Carrack' );
+		$revIds = [ 'an older revision' => $this->latestRevId( $pageId ) - 1, 'not given' => null ];
+		foreach ( $revIds as $case => $revId ) {
+			$e = $this->executeHandlerAndGetHttpException(
+				$this->newHandler( [ 'inline' => [ $carrack['hash'] => $carrack ], 'source' => [] ] ),
+				$this->request( $pageId, self::grid( 'Stale' )['hash'], revId: $revId )
+			);
+			$this->assertSame( 404, $e->getCode(), $case );
+		}
 	}
 
 	public function testStoreMissWhileTheParserIsBusyIs503(): void {

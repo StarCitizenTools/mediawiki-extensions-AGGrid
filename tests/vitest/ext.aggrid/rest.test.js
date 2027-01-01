@@ -38,7 +38,7 @@ describe( 'restGet', () => {
 	it( 'gives up once the retries are used', async () => {
 		get.mockReturnValue( failure( 503 ) );
 
-		const result = expect( restGet( '/some/path' ) ).rejects.toBe( 'http' );
+		const result = expect( restGet( '/some/path' ) ).rejects.toEqual( { code: 'http', status: 503 } );
 		await vi.runAllTimersAsync();
 
 		await result;
@@ -48,7 +48,7 @@ describe( 'restGet', () => {
 	it( 'does not retry other failures', async () => {
 		get.mockReturnValue( failure( 404 ) );
 
-		await expect( restGet( '/some/path' ) ).rejects.toBe( 'http' );
+		await expect( restGet( '/some/path' ) ).rejects.toEqual( { code: 'http', status: 404 } );
 		expect( vi.getTimerCount() ).toBe( 0 );
 		expect( get ).toHaveBeenCalledTimes( 1 );
 	} );

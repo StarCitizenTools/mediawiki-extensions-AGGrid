@@ -100,18 +100,30 @@ function gridBasePath( handle ) {
 }
 
 /**
- * Build the REST path for a placeholder that fetches all its rows once, or null
- * if it does not carry a complete handle.
+ * Fetch an inline grid's rows. A 404 can mean the HTML (e.g. from a CDN) is older than the
+ * grid's data. If it holds no other inline grid, ask again with the revision it shows: the
+ * server then sends the current rows if that revision is still the latest.
  *
- * @param {HTMLElement} el The .ext-aggrid container.
- * @return {string|null}
+ * The revision is left out of the first request so that its URL, and so its cached response,
+ * depends on the rows alone.
+ *
+ * @param {Object} handle { pageid, token } from readHandle().
+ * @return {Promise<Object>} See restGet().
  */
-function restPath( el ) {
-	const handle = readHandle( el );
-	if ( !handle ) {
-		return null;
-	}
-	return `${ gridBasePath( handle ) }/rows`;
+function fetchRows( handle ) {
+	const path = `${ gridBasePath( handle ) }/rows`;
+	return restGet( path ).catch( ( e ) => {
+		const inline = document.querySelectorAll(
+			`${ PLACEHOLDER_SELECTOR }[data-mw-aggrid-token]:not( [data-mw-aggrid-source] )`
+		);
+		const isOnlyGrid = Array.from( inline )
+			.every( ( el ) => el.getAttribute( 'data-mw-aggrid-token' ) === handle.token );
+		const revId = mw.config.get( 'wgRevisionId' );
+		if ( e.status !== 404 || !isOnlyGrid || !revId ) {
+			throw e;
+		}
+		return restGet( `${ path }?revid=${ revId }` );
+	} );
 }
 
 /**
@@ -469,13 +481,13 @@ function mountGrid( el ) {
 		return;
 	}
 
-	const path = restPath( el );
-	if ( !path ) {
+	const handle = readHandle( el );
+	if ( !handle ) {
 		mw.log.error( '[ext.aggrid] placeholder has neither rowData nor a fetch handle' );
 		mountError( el, gridOptions );
 		return;
 	}
-	restGet( path )
+	fetchRows( handle )
 		.then( ( data ) => {
 			gridOptions.rowData = ( data && data.rows ) || [];
 			finishMount( el, gridOptions );
