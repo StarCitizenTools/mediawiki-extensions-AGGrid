@@ -11,6 +11,9 @@ use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 
 /**
  * Flushes grids queued during the parse into the aggrid_data and aggrid_source tables.
+ *
+ * This also clears both tables for a deleted page: core runs a links update with an
+ * empty ParserOutput (LinksDeletionUpdate) for every deletion.
  */
 final class LinksUpdateHandler implements LinksUpdateCompleteHook {
 

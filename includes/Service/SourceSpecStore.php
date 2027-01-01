@@ -47,7 +47,10 @@ class SourceSpecStore {
 		// the transaction ends. Requests storing different pages for the first time would then
 		// deadlock on each other's INSERT.
 		if ( $existing ) {
-			$this->deleteForPage( $pageId );
+			$dbw->newDeleteQueryBuilder()
+				->deleteFrom( 'aggrid_source' )
+				->where( [ 'ags_page_id' => $pageId ] )
+				->caller( __METHOD__ )->execute();
 		}
 
 		if ( !$byHash ) {
@@ -77,14 +80,6 @@ class SourceSpecStore {
 			->insertInto( 'aggrid_source' )
 			->ignore()
 			->rows( $rows )
-			->caller( __METHOD__ )->execute();
-	}
-
-	public function deleteForPage( int $pageId ): void {
-		$this->dbProvider->getPrimaryDatabase()
-			->newDeleteQueryBuilder()
-			->deleteFrom( 'aggrid_source' )
-			->where( [ 'ags_page_id' => $pageId ] )
 			->caller( __METHOD__ )->execute();
 	}
 

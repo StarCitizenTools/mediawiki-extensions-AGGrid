@@ -16,8 +16,8 @@ use MediaWiki\Extension\AGGrid\DataSource\DataSource;
 interface GridDataStore extends DataSource {
 
 	/**
-	 * Replace all stored grids for a page. Implementations may no-op when the
-	 * incoming set of content keys is unchanged.
+	 * Replace all stored grids for a page; an empty set clears it. Implementations may
+	 * no-op when the incoming set of content keys is unchanged.
 	 *
 	 * @param int $pageId
 	 * @param array $grids Grids as [ 'rows' => array, 'hash' => string(sha1 hex) ], keyed
@@ -25,11 +25,4 @@ interface GridDataStore extends DataSource {
 	 *   hashes are stored once.
 	 */
 	public function replaceForPage( int $pageId, array $grids ): void;
-
-	/**
-	 * Delete all stored grids for a page.
-	 *
-	 * @param int $pageId
-	 */
-	public function deleteForPage( int $pageId ): void;
 }
