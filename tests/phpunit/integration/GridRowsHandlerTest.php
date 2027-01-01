@@ -98,17 +98,11 @@ class GridRowsHandlerTest extends MediaWikiIntegrationTestCase {
 	/**
 	 * @param int $pageId
 	 * @param string $token
-	 * @param int|null $index The positional index the legacy route carries, or null for the
-	 *   index-free route.
 	 * @param int|null $revId The revision the client's HTML shows.
 	 */
-	private function request( int $pageId, string $token, ?int $index = null, ?int $revId = null ): RequestData {
-		$pathParams = [ 'pageid' => $pageId, 'token' => $token ];
-		if ( $index !== null ) {
-			$pathParams['index'] = $index;
-		}
+	private function request( int $pageId, string $token, ?int $revId = null ): RequestData {
 		return new RequestData( [
-			'pathParams' => $pathParams,
+			'pathParams' => [ 'pageid' => $pageId, 'token' => $token ],
 			'queryParams' => $revId === null ? [] : [ 'revid' => $revId ],
 		] );
 	}
@@ -135,19 +129,6 @@ class GridRowsHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( 'max-age=86400', $cc );
 		$this->assertStringContainsString( 'stale-while-revalidate=604800', $cc );
 		$this->assertStringNotContainsString( 'immutable', $cc );
-	}
-
-	public function testLegacyRouteIgnoresTheIndex(): void {
-		// Placeholders cached by AGGrid 0.8.0 carry a positional index next to the same
-		// content-hash token; the token alone picks the grid, whatever the index says.
-		$pageId = $this->seed();
-		foreach ( [ 0, 1, 5 ] as $index ) {
-			$response = $this->executeHandler(
-				$this->newHandler( null, false ),
-				$this->request( $pageId, self::grid( 'Borealis' )['hash'], $index )
-			);
-			$this->assertSame( [ [ 'name' => 'Borealis' ] ], $this->rows( $response ), "index $index" );
-		}
 	}
 
 	public function testStoreMissServesTheGridFromTheCurrentParse(): void {

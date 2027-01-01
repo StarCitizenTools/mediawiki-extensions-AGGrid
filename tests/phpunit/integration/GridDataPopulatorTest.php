@@ -12,9 +12,6 @@ use MediaWiki\Extension\AGGrid\Service\ParseBusyException;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWiki\MainConfigNames;
 use MediaWiki\Page\ParserOutputAccess;
-use MediaWiki\Page\WikiPage;
-use MediaWiki\Page\WikiPageFactory;
-use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\PoolCounter\PoolCounter;
 use MediaWiki\Registration\ExtensionRegistry;
@@ -93,51 +90,19 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 	/**
 	 * @param ParserOutputAccess $poa
 	 * @param ReadOnlyMode|null $readOnlyMode
-	 * @param WikiPageFactory|null $wikiPageFactory
 	 */
 	private function newPopulator(
 		ParserOutputAccess $poa,
-		?ReadOnlyMode $readOnlyMode = null,
-		?WikiPageFactory $wikiPageFactory = null
+		?ReadOnlyMode $readOnlyMode = null
 	): GridDataPopulator {
 		$services = $this->getServiceContainer();
 		return new GridDataPopulator(
-			$wikiPageFactory ?? $services->getWikiPageFactory(),
+			$services->getWikiPageFactory(),
 			$poa,
 			$this->inlineStore(),
 			$this->sourceStore(),
 			$readOnlyMode ?? $services->getReadOnlyMode()
 		);
-	}
-
-	/**
-	 * A WikiPageFactory whose page has canonical parser options that select the given
-	 * parser, whatever this core's default is.
-	 */
-	private function pageFactoryUsing( int $pageId, bool $useParsoid ): WikiPageFactory {
-		$real = $this->getServiceContainer()->getWikiPageFactory()->newFromID( $pageId );
-		$options = ParserOptions::newFromAnon();
-		$options->setUseParsoid( $useParsoid );
-		$page = $this->createMock( WikiPage::class );
-		$page->method( 'exists' )->willReturn( true );
-		$page->method( 'toPageRecord' )->willReturn( $real->toPageRecord() );
-		$page->method( 'makeParserOptions' )->willReturn( $options );
-		$factory = $this->createMock( WikiPageFactory::class );
-		$factory->method( 'newFromID' )->willReturn( $page );
-		return $factory;
-	}
-
-	/**
-	 * A ParserOutput as AGGrid 0.8.0 left it after a Parsoid parse: positional keys merged
-	 * down to the page's last grid.
-	 */
-	private function olderParsoidParserOutput(): ParserOutput {
-		$po = new ParserOutput();
-		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '0', [
-			'rows' => [ [ 'name' => 'Last' ] ],
-			'hash' => GridRenderer::contentKey( [ [ 'name' => 'Last' ] ] ),
-		] );
-		return $po;
 	}
 
 	/** A ParserOutputAccess that serves $po from the parser cache (no parse). */
@@ -168,35 +133,6 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 
 		$this->assertSame( [ [ 'name' => 'Aurora' ] ], $extracted['inline'][self::aurora()['hash']]['rows'] );
 		$this->assertSame( 'smw', $extracted['source'][self::fooSpec()['hash']]['source'] );
-	}
-
-	public function testParsoidOutputCachedInTheOlderFormatIsParsedAgain(): void {
-		// 0.8.0 left only the last grid in a Parsoid parse, so the cached output cannot serve
-		// the page's other grids: parse afresh (OPT_NO_CHECK_CACHE, still writing the cache).
-		$pageId = $this->newPageId( 'AGGridPopulatorOlderParsoid' );
-		$poa = $this->createMock( ParserOutputAccess::class );
-		$poa->method( 'getCachedParserOutput' )->willReturn( $this->olderParsoidParserOutput() );
-		$poa->expects( $this->once() )
-			->method( 'getParserOutput' )
-			->with( $this->anything(), $this->anything(), null, [ ParserOutputAccess::OPT_NO_CHECK_CACHE => true ] )
-			->willReturn( Status::newGood( $this->cannedParserOutput() ) );
-
-		$extracted = $this->newPopulator( $poa, null, $this->pageFactoryUsing( $pageId, true ) )
-			->rebuild( $pageId );
-		$this->assertSame( [ self::aurora()['hash'] ], array_keys( $extracted['inline'] ) );
-	}
-
-	public function testLegacyParserOutputCachedInTheOlderFormatIsUsed(): void {
-		// A legacy-parser output in the 0.8.0 format holds every grid; read it as is.
-		$pageId = $this->newPageId( 'AGGridPopulatorOlderLegacy' );
-		$older = $this->olderParsoidParserOutput();
-		$poa = $this->createMock( ParserOutputAccess::class );
-		$poa->method( 'getCachedParserOutput' )->willReturn( $older );
-		$poa->expects( $this->never() )->method( 'getParserOutput' );
-
-		$extracted = $this->newPopulator( $poa, null, $this->pageFactoryUsing( $pageId, false ) )
-			->rebuild( $pageId );
-		$this->assertSame( GridRenderer::extractInlineGrids( $older ), $extracted['inline'] );
 	}
 
 	public function testCacheMissFallsBackToParse(): void {

@@ -50,7 +50,6 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		$html = $this->getRenderer()->render( $this->options(), $po, 7, 42, false );
 
 		$this->assertStringContainsString( 'data-mw-aggrid-pageid="7"', $html );
-		$this->assertStringNotContainsString( 'data-mw-aggrid-index', $html );
 		$this->assertStringNotContainsString( 'Aurora', $html );
 
 		$decoded = $this->decodeOptions( $html );
@@ -65,7 +64,6 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( 'Aurora', $grid['rows'][0]['name'] );
 		$this->assertSame( $token, $grid['hash'] );
 		$this->assertSame( GridRenderer::contentKey( $grid['rows'] ), $token, 'token is the rows hash' );
-		$this->assertStringNotContainsString( 'data-mw-aggrid-rev', $html );
 	}
 
 	public function testStripsHtmlOptionsFromThePlaceholder(): void {
@@ -257,11 +255,10 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		// Source attribute present
 		$this->assertStringContainsString( 'data-mw-aggrid-source="smw"', $html );
 
-		// Handle attributes present; the token is the spec hash, as before content keys
+		// Handle attributes present; the token is the spec hash
 		$this->assertStringContainsString( 'data-mw-aggrid-pageid="7"', $html );
 		$token = sha1( (string)json_encode( $spec ) );
 		$this->assertStringContainsString( 'data-mw-aggrid-token="' . $token . '"', $html );
-		$this->assertStringNotContainsString( 'data-mw-aggrid-index', $html );
 
 		// No rowData in the options JSON
 		$decoded = $this->decodeOptions( $html );
@@ -325,7 +322,6 @@ class GridRendererTest extends MediaWikiIntegrationTestCase {
 		$this->assertStringContainsString( 'data-mw-aggrid-source="smw"', $html );
 		$this->assertStringNotContainsString( 'data-mw-aggrid-pageid', $html );
 		$this->assertStringNotContainsString( 'data-mw-aggrid-token', $html );
-		$this->assertStringNotContainsString( 'data-mw-aggrid-index', $html );
 
 		// Nothing queued
 		$this->assertSame( [], GridRenderer::extractSourceGrids( $po ) );

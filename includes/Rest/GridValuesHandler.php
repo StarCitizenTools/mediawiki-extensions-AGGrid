@@ -23,9 +23,6 @@ use Wikimedia\ParamValidator\ParamValidator;
  *
  * Route: GET /aggrid/v0/grid/{pageid}/{token}/values?column=<colId>
  *
- * Also routed as /aggrid/v0/grid/{pageid}/{token}/{index}/values for clients of AGGrid
- * 0.8.0 and earlier; the index is ignored (see {@see GridRowsHandler}).
- *
  * Response body: { values: [ { key, label }, … ], partial: bool }
  *
  * Auth and cache policy mirror {@see GridPageHandler}.
@@ -47,10 +44,9 @@ class GridValuesHandler extends SimpleHandler {
 	/**
 	 * @param int $pageid Wiki page ID that owns the grid.
 	 * @param string $token The grid's content key (sha1 of its query spec): the lookup and cache key.
-	 * @param int|null $index Positional index from the legacy route; ignored.
 	 * @return Response
 	 */
-	public function run( int $pageid, string $token, ?int $index = null ): Response {
+	public function run( int $pageid, string $token ): Response {
 		$title = $this->resolveTitleOrThrow( $pageid );
 		$this->assertCanRead( $title );
 
@@ -90,12 +86,6 @@ class GridValuesHandler extends SimpleHandler {
 				self::PARAM_SOURCE => 'path',
 				ParamValidator::PARAM_TYPE => 'string',
 				ParamValidator::PARAM_REQUIRED => true,
-			],
-			// Only in the legacy route's path; ignored (see the class doc).
-			'index' => [
-				self::PARAM_SOURCE => 'path',
-				ParamValidator::PARAM_TYPE => 'integer',
-				ParamValidator::PARAM_REQUIRED => false,
 			],
 			'column' => [
 				self::PARAM_SOURCE => 'query',

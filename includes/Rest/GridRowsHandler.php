@@ -22,12 +22,6 @@ use Wikimedia\ParamValidator\ParamValidator;
  * Serves a stored grid's rows. The {token} segment is the grid's content key: the
  * sha1 of its rows. It is both the lookup key and the cache key; when rows change
  * the hash changes, yielding a new URL and invalidating any cached response.
- *
- * Also routed as /aggrid/v0/grid/{pageid}/{token}/{index}/rows, the URL AGGrid
- * 0.8.0 and earlier built from placeholders that carried a positional index. The
- * index is ignored: the token alone identifies the grid, and old placeholders carry
- * the same content-hash token. That route can go once no such page or client is
- * still served.
  */
 class GridRowsHandler extends SimpleHandler {
 	use GridHandlerTrait;
@@ -45,10 +39,9 @@ class GridRowsHandler extends SimpleHandler {
 	/**
 	 * @param int $pageid
 	 * @param string $token The grid's content key (sha1 of its rows).
-	 * @param int|null $index Positional index from the legacy route; ignored.
 	 * @return \MediaWiki\Rest\Response
 	 */
-	public function run( int $pageid, string $token, ?int $index = null ) {
+	public function run( int $pageid, string $token ) {
 		$title = $this->titleFactory->newFromID( $pageid );
 		if ( !$title ) {
 			throw new LocalizedHttpException( new MessageValue( 'rest-nonexistent-title' ), 404 );
@@ -128,12 +121,6 @@ class GridRowsHandler extends SimpleHandler {
 			// The page revision the client's HTML shows. Only used when the token is outdated.
 			'revid' => [
 				self::PARAM_SOURCE => 'query',
-				ParamValidator::PARAM_TYPE => 'integer',
-				ParamValidator::PARAM_REQUIRED => false,
-			],
-			// Only in the legacy route's path; ignored (see the class doc).
-			'index' => [
-				self::PARAM_SOURCE => 'path',
 				ParamValidator::PARAM_TYPE => 'integer',
 				ParamValidator::PARAM_REQUIRED => false,
 			],

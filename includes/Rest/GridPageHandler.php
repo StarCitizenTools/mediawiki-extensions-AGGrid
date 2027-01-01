@@ -25,9 +25,6 @@ use Wikimedia\ParamValidator\ParamValidator;
  * Mirrors {@see GridRowsHandler} (the inline endpoint): resolves the stored source spec by
  * page and content key, dispatches to the matching backend data source via the registry, and
  * returns { rows, total } with a cache header gated on anonymous readability.
- *
- * Also routed as /aggrid/v0/grid/{pageid}/{token}/{index}/page for clients of AGGrid 0.8.0
- * and earlier; the index is ignored (see {@see GridRowsHandler}).
  */
 class GridPageHandler extends SimpleHandler {
 
@@ -50,10 +47,9 @@ class GridPageHandler extends SimpleHandler {
 	/**
 	 * @param int $pageid Wiki page ID that owns the grid.
 	 * @param string $token The grid's content key (sha1 of its query spec): the lookup and cache key.
-	 * @param int|null $index Positional index from the legacy route; ignored.
 	 * @return Response
 	 */
-	public function run( int $pageid, string $token, ?int $index = null ): Response {
+	public function run( int $pageid, string $token ): Response {
 		$title = $this->resolveTitleOrThrow( $pageid );
 		$this->assertCanRead( $title );
 
@@ -116,12 +112,6 @@ class GridPageHandler extends SimpleHandler {
 				self::PARAM_SOURCE => 'path',
 				ParamValidator::PARAM_TYPE => 'string',
 				ParamValidator::PARAM_REQUIRED => true,
-			],
-			// Only in the legacy route's path; ignored (see the class doc).
-			'index' => [
-				self::PARAM_SOURCE => 'path',
-				ParamValidator::PARAM_TYPE => 'integer',
-				ParamValidator::PARAM_REQUIRED => false,
 			],
 			'offset' => [
 				self::PARAM_SOURCE => 'query',

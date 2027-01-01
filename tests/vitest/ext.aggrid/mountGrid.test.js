@@ -232,28 +232,6 @@ describe( 'mountGrid', () => {
 		delete global.mw.Rest;
 	} );
 
-	it( 'fetches a cached placeholder that still carries an index by its token alone', async () => {
-		// Parser-cached HTML from before content keys has data-mw-aggrid-index; the token is
-		// the same content hash, so the index-free route serves it.
-		const get = vi.fn().mockResolvedValue( { rows: [ { name: 'Aurora' } ] } );
-		const RestMock = vi.fn();
-		RestMock.prototype.get = get;
-		global.mw.Rest = RestMock;
-
-		const el = makeHandleEl( '{"columnDefs":[{"field":"name"}]}' );
-		el.setAttribute( 'data-mw-aggrid-index', '3' );
-		mountGrid( el );
-
-		await new Promise( ( r ) => {
-			setTimeout( r, 0 );
-		} );
-
-		expect( get ).toHaveBeenCalledWith( '/aggrid/v0/grid/7/42/rows' );
-		expect( global.agGrid.createGrid.mock.calls[ 0 ][ 1 ].rowData ).toEqual( [ { name: 'Aurora' } ] );
-
-		delete global.mw.Rest;
-	} );
-
 	it( 'mounts an error overlay when the handle has a page id but no token', () => {
 		const el = makeEl( '{"columnDefs":[{"field":"name"}]}' );
 		el.setAttribute( 'data-mw-aggrid-pageid', '7' );
@@ -876,24 +854,6 @@ describe( 'mountGrid', () => {
 		} );
 
 		delete global.mw.Rest;
-	} );
-
-	it( 'pages a cached backend placeholder that still carries an index by its token alone', async () => {
-		global.agGrid.createGrid = vi.fn();
-		const get = vi.fn().mockResolvedValue( { rows: [], total: 0 } );
-		mockRest( get );
-
-		const el = makeBackendEl( '{"columnDefs":[{"field":"name"}]}' );
-		el.setAttribute( 'data-mw-aggrid-index', '3' );
-		mountGrid( el );
-		const opts = global.agGrid.createGrid.mock.calls[ 0 ][ 1 ];
-		opts.datasource.getRows( makeRowsParams( { startRow: 0, endRow: 50 } ) );
-
-		await new Promise( ( r ) => {
-			setTimeout( r, 0 );
-		} );
-
-		expect( get.mock.calls[ 0 ][ 0 ] ).toContain( '/aggrid/v0/grid/7/42/page?' );
 	} );
 
 	it( 'shows the error overlay for a backend source with an incomplete handle', () => {
