@@ -50,22 +50,6 @@ class LinksUpdateHandlerTest extends MediaWikiUnitTestCase {
 			->onLinksUpdateComplete( $this->linksUpdate( 100, $po ), false );
 	}
 
-	public function testFlushesGridsFromAnOlderCachedParse(): void {
-		// A links update can reuse a ParserOutput cached by AGGrid 0.8.0 or earlier.
-		$a = self::inline( [ [ 'a' => 1 ] ] );
-		$po = new ParserOutput();
-		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '0', $a );
-
-		$store = $this->createMock( GridDataStore::class );
-		$store->expects( $this->once() )->method( 'replaceForPage' )->with( 100, [ $a['hash'] => $a ] );
-
-		$sourceStore = $this->createMock( SourceSpecStore::class );
-		$sourceStore->expects( $this->once() )->method( 'replaceForPage' )->with( 100, [] );
-
-		( new LinksUpdateHandler( $store, $sourceStore ) )
-			->onLinksUpdateComplete( $this->linksUpdate( 100, $po ), false );
-	}
-
 	public function testNoGridsStillClearsThePage(): void {
 		$store = $this->createMock( GridDataStore::class );
 		$store->expects( $this->once() )->method( 'replaceForPage' )->with( 100, [] );

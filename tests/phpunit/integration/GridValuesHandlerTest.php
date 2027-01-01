@@ -60,7 +60,7 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 		$titleFactory->method( 'newFromID' )->willReturn( $titleExists ? $title : null );
 
 		$specStore = $this->createMock( SourceSpecStore::class );
-		// Every lookup goes by the request's content key, never by a positional index.
+		// Every lookup goes by the request's content key.
 		$specStore->method( 'getSource' )->with( self::PAGE_ID, self::TOKEN )->willReturn( $source );
 
 		$registry = $this->createMock( BackendRegistry::class );
@@ -117,17 +117,11 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 		return $ds;
 	}
 
-	/**
-	 * @param string $column
-	 * @param int|null $index The positional index the legacy route carries, or null for the
-	 *   index-free route.
-	 */
-	private function request( string $column = 'myCol', ?int $index = null ): RequestData {
-		$pathParams = [ 'pageid' => self::PAGE_ID, 'token' => self::TOKEN ];
-		if ( $index !== null ) {
-			$pathParams['index'] = $index;
-		}
-		return new RequestData( [ 'pathParams' => $pathParams, 'queryParams' => [ 'column' => $column ] ] );
+	private function request( string $column = 'myCol' ): RequestData {
+		return new RequestData( [
+			'pathParams' => [ 'pageid' => self::PAGE_ID, 'token' => self::TOKEN ],
+			'queryParams' => [ 'column' => $column ],
+		] );
 	}
 
 	private function smwSpec(): array {
@@ -274,12 +268,6 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 			]
 		);
 		$response = $this->executeHandler( $handler, $this->request() );
-		$this->assertSame( 200, $response->getStatusCode() );
-	}
-
-	public function testLegacyRouteIgnoresTheIndex(): void {
-		$handler = $this->newHandler( $this->smwSpec(), $this->fakeDataSource() );
-		$response = $this->executeHandler( $handler, $this->request( 'myCol', 3 ) );
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
 

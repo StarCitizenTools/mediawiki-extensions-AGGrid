@@ -74,8 +74,7 @@ trait BackendHandlerTrait {
 	 * finding it needs a parse that too many requests already wait for.
 	 *
 	 * The token is the grid's content key (the sha1 of its query spec). It is the only
-	 * lookup key: the positional index the legacy route carries is ignored, because old
-	 * placeholders hold the same spec-hash token.
+	 * lookup key.
 	 *
 	 * @return array The spec array from SourceSpecStore::getSource().
 	 */

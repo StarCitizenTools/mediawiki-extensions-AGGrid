@@ -64,7 +64,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$titleFactory->method( 'newFromID' )->willReturn( $titleExists ? $title : null );
 
 		$specStore = $this->createMock( SourceSpecStore::class );
-		// Every lookup goes by the request's content key, never by a positional index.
+		// Every lookup goes by the request's content key.
 		$specStore->method( 'getSource' )->with( self::PAGE_ID, self::TOKEN )->willReturn( $source );
 
 		$registry = $this->createMock( BackendRegistry::class );
@@ -121,16 +121,13 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 
 	/**
 	 * @param array $query
-	 * @param int|null $index The positional index the legacy route carries, or null for the
-	 *   index-free route.
 	 * @param string $token
 	 */
-	private function request( array $query = [], ?int $index = null, string $token = self::TOKEN ): RequestData {
-		$pathParams = [ 'pageid' => self::PAGE_ID, 'token' => $token ];
-		if ( $index !== null ) {
-			$pathParams['index'] = $index;
-		}
-		return new RequestData( [ 'pathParams' => $pathParams, 'queryParams' => $query ] );
+	private function request( array $query = [], string $token = self::TOKEN ): RequestData {
+		return new RequestData( [
+			'pathParams' => [ 'pageid' => self::PAGE_ID, 'token' => $token ],
+			'queryParams' => $query,
+		] );
 	}
 
 	private function smwSpec(): array {
@@ -291,16 +288,6 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( 200, $response->getStatusCode() );
 	}
 
-	public function testLegacyRouteIgnoresTheIndex(): void {
-		// Clients of AGGrid 0.8.0 put a positional index in the path; the spec is still looked
-		// up by the token alone (the stub only answers for PAGE_ID + TOKEN).
-		$handler = $this->newHandler( $this->smwSpec(), $this->fakeDataSource() );
-		$response = $this->executeHandler( $handler, $this->request( [], 3 ) );
-
-		$this->assertSame( 200, $response->getStatusCode() );
-		$this->assertSame( [ [ 'name' => 'Aurora' ] ], json_decode( (string)$response->getBody(), true )['rows'] );
-	}
-
 	public function testMalformedTokenIs404WithoutLookup(): void {
 		$specStore = $this->createMock( SourceSpecStore::class );
 		$specStore->expects( $this->never() )->method( 'getSource' );
@@ -320,7 +307,7 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 			$populator
 		);
 		$this->expectExceptionCode( 404 );
-		$this->executeHandler( $handler, $this->request( [], null, 'not-a-hash' ) );
+		$this->executeHandler( $handler, $this->request( [], 'not-a-hash' ) );
 	}
 
 	public function testUnknownSourceTypeIs404(): void {

@@ -61,23 +61,6 @@ final class GridRenderer {
 	 */
 	public const SOURCE_KEY_PREFIX = 'ext-aggrid-source:';
 
-	/**
-	 * Prefix of the positional per-grid keys (LEGACY_INLINE_PREFIX . 0, 1, …) that
-	 * AGGrid 0.8.0 and earlier wrote. Read only, by extractInlineGrids(), for
-	 * ParserOutputs that were cached before the upgrade.
-	 *
-	 * Transitional: remove once parser cache entries older than the upgrade have expired.
-	 */
-	public const LEGACY_INLINE_PREFIX = 'ext-aggrid-grid-';
-
-	/**
-	 * Prefix of the positional backend-grid keys AGGrid 0.8.0 and earlier wrote; the
-	 * counterpart of LEGACY_INLINE_PREFIX.
-	 *
-	 * Transitional: remove together with LEGACY_INLINE_PREFIX.
-	 */
-	public const LEGACY_SOURCE_PREFIX = 'ext-aggrid-source-';
-
 	public function __construct(
 		private readonly TemplateParser $templateParser
 	) {
@@ -154,9 +137,8 @@ final class GridRenderer {
 			return $this->buildPlaceholder( $viewConfig, null, $source );
 		}
 
-		// The key is the spec's hash alone, as the token has always been. Specs from
-		// different backends cannot collide: each carries its backend's sentinel key
-		// ('query' for SMW, 'bucket' for Bucket).
+		// The key is the spec's hash alone. Specs from different backends cannot collide:
+		// each carries its backend's sentinel key ('query' for SMW, 'bucket' for Bucket).
 		$key = self::contentKey( $spec );
 		self::queue( $parserOutput, self::SOURCE_KEYS, self::SOURCE_KEY_PREFIX, $key, [
 			'source' => $source,
@@ -173,8 +155,8 @@ final class GridRenderer {
 	/**
 	 * The content key of a grid's rows or query spec: the sha1 of its JSON encoding.
 	 *
-	 * This is the formula AGGrid has always used for the handle's token, so tokens in
-	 * HTML and rows stored before the switch to content keys still match.
+	 * Stored rows and specs never expire and are looked up by this hash, including those
+	 * from AGGrid 0.8.0 and earlier, so changing the formula would orphan them.
 	 *
 	 * @param array $data The grid's rows (inline) or query spec (backend).
 	 * @return string 40 lowercase hex characters.
@@ -245,9 +227,7 @@ final class GridRenderer {
 	 * @return array<string,array{rows: array, hash: string}>
 	 */
 	public static function extractInlineGrids( ParserOutput $parserOutput ): array {
-		return self::extract(
-			$parserOutput, self::INLINE_KEYS, self::INLINE_KEY_PREFIX, self::LEGACY_INLINE_PREFIX
-		);
+		return self::extract( $parserOutput, self::INLINE_KEYS, self::INLINE_KEY_PREFIX );
 	}
 
 	/**
@@ -257,57 +237,24 @@ final class GridRenderer {
 	 * @return array<string,array{source: string, spec: array, hash: string}>
 	 */
 	public static function extractSourceGrids( ParserOutput $parserOutput ): array {
-		return self::extract(
-			$parserOutput, self::SOURCE_KEYS, self::SOURCE_KEY_PREFIX, self::LEGACY_SOURCE_PREFIX
-		);
+		return self::extract( $parserOutput, self::SOURCE_KEYS, self::SOURCE_KEY_PREFIX );
 	}
 
 	/**
-	 * Whether a parse queued grids under the positional keys of AGGrid 0.8.0 and
-	 * earlier. A Parsoid parse in that format kept only the page's last grid of each
-	 * kind (see the class doc), so callers can choose to parse again instead.
-	 *
-	 * @param ParserOutput $parserOutput
-	 * @return bool
-	 */
-	public static function hasLegacyKeys( ParserOutput $parserOutput ): bool {
-		return $parserOutput->getExtensionData( self::LEGACY_INLINE_PREFIX . '0' ) !== null
-			|| $parserOutput->getExtensionData( self::LEGACY_SOURCE_PREFIX . '0' ) !== null;
-	}
-
-	/**
-	 * Read the grids queued under a set of content keys, then any grids a 0.8.0-or-older
-	 * parse queued under positional keys ($legacyPrefix . 0, 1, … until the first
-	 * gap), and return them by content key. A positional grid's content key is the
-	 * hash it carries, which is the token its placeholder holds.
+	 * Read the grids queued under a set of content keys, by content key.
 	 *
 	 * @param ParserOutput $parserOutput
 	 * @param string $setKey
 	 * @param string $prefix
-	 * @param string $legacyPrefix
 	 * @return array<string,array>
 	 */
-	private static function extract(
-		ParserOutput $parserOutput,
-		string $setKey,
-		string $prefix,
-		string $legacyPrefix
-	): array {
+	private static function extract( ParserOutput $parserOutput, string $setKey, string $prefix ): array {
 		$grids = [];
 		foreach ( array_keys( $parserOutput->getExtensionData( $setKey ) ?? [] ) as $key ) {
 			$key = (string)$key;
 			$grid = $parserOutput->getExtensionData( $prefix . $key );
 			if ( is_array( $grid ) ) {
 				$grids[$key] = $grid;
-			}
-		}
-		for ( $index = 0; ; $index++ ) {
-			$grid = $parserOutput->getExtensionData( $legacyPrefix . $index );
-			if ( !is_array( $grid ) ) {
-				break;
-			}
-			if ( isset( $grid['hash'] ) ) {
-				$grids[(string)$grid['hash']] ??= $grid;
 			}
 		}
 		return $grids;

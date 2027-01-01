@@ -95,45 +95,6 @@
 				"UserFactory",
 				"AGGrid.GridDataPopulator"
 			]
-		},
-		{
-			"path": "/aggrid/v0/grid/{pageid}/{token}/{index}/rows",
-			"method": "GET",
-			"class": "MediaWiki\\Extension\\AGGrid\\Rest\\GridRowsHandler",
-			"services": [
-				"AGGrid.InlineDataStore",
-				"PermissionManager",
-				"TitleFactory",
-				"UserFactory",
-				"AGGrid.GridDataPopulator",
-				"AGGrid.CachePolicyResolver"
-			]
-		},
-		{
-			"path": "/aggrid/v0/grid/{pageid}/{token}/{index}/page",
-			"method": "GET",
-			"class": "MediaWiki\\Extension\\AGGrid\\Rest\\GridPageHandler",
-			"services": [
-				"AGGrid.BackendRegistry",
-				"AGGrid.SourceSpecStore",
-				"PermissionManager",
-				"TitleFactory",
-				"UserFactory",
-				"AGGrid.GridDataPopulator"
-			]
-		},
-		{
-			"path": "/aggrid/v0/grid/{pageid}/{token}/{index}/values",
-			"method": "GET",
-			"class": "MediaWiki\\Extension\\AGGrid\\Rest\\GridValuesHandler",
-			"services": [
-				"AGGrid.BackendRegistry",
-				"AGGrid.SourceSpecStore",
-				"PermissionManager",
-				"TitleFactory",
-				"UserFactory",
-				"AGGrid.GridDataPopulator"
-			]
 		}
 	],
 	"ResourceModules": {

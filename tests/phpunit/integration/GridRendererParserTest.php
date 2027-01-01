@@ -107,7 +107,6 @@ class GridRendererParserTest extends MediaWikiIntegrationTestCase {
 		$out = [];
 		foreach ( $m[0] as $tag ) {
 			$this->assertSame( 1, preg_match( '/data-mw-aggrid-token=["\']([0-9a-f]{40})["\']/', $tag, $t ) );
-			$this->assertStringNotContainsString( 'data-mw-aggrid-index', $tag );
 			$out[] = [ 'token' => $t[1], 'source' => str_contains( $tag, 'data-mw-aggrid-source' ) ];
 		}
 		return $out;

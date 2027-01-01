@@ -122,17 +122,6 @@ class GridDataPopulator {
 		$output = null;
 		if ( !$forceReparse ) {
 			$output = $this->parserOutputAccess->getCachedParserOutput( $pageRecord, $parserOptions );
-			// A Parsoid parse cached by AGGrid 0.8.0 or earlier merged its positional grid keys
-			// down to the last grid on the page, so it cannot serve the others. Parse afresh;
-			// that also replaces the cache entry, so this happens once per page.
-			if (
-				$output instanceof ParserOutput &&
-				$parserOptions->getUseParsoid() &&
-				GridRenderer::hasLegacyKeys( $output )
-			) {
-				$output = null;
-				$forceReparse = true;
-			}
 		}
 		if ( !$output instanceof ParserOutput ) {
 			// No options = check the cache then parse-and-cache on miss; OPT_NO_CHECK_CACHE

@@ -72,9 +72,7 @@ function parseConfig( el ) {
  * not carry a complete handle.
  *
  * The token is the grid's content key: the rows' hash for inline grids, the query
- * spec's hash for backend grids. It alone identifies the grid. Placeholders cached
- * before AGGrid stopped numbering grids also carry a data-mw-aggrid-index attribute;
- * it is ignored, since their token is the same content hash.
+ * spec's hash for backend grids. It alone identifies the grid.
  *
  * @param {HTMLElement} el The .ext-aggrid container.
  * @return {Object|null} { pageid, token } or null.

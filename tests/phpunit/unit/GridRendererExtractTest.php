@@ -71,64 +71,6 @@ class GridRendererExtractTest extends MediaWikiUnitTestCase {
 		$this->assertSame( [], $grids[$empty['hash']]['rows'] );
 	}
 
-	public function testExtractReadsPositionalKeysFromAnOlderParse(): void {
-		// A ParserOutput cached by AGGrid 0.8.0 or earlier: grids under contiguous
-		// positional keys, identical grids repeated. They come back by content key.
-		$a = self::inline( [ [ 'a' => 1 ] ] );
-		$b = self::inline( [ [ 'b' => 2 ] ] );
-		$po = new ParserOutput();
-		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '0', $a );
-		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '1', $b );
-		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '2', $a );
-		// A gap at index 3 stops the probe; index 4 must not be reached.
-		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '4', self::inline( [ [ 'c' => 3 ] ] ) );
-
-		$this->assertSame(
-			[ $a['hash'] => $a, $b['hash'] => $b ],
-			GridRenderer::extractInlineGrids( $po )
-		);
-	}
-
-	public function testExtractReadsPositionalSourceKeysFromAnOlderParse(): void {
-		$source = self::source( 'smw', [ 'query' => '[[Category:Foo]]' ] );
-		$po = new ParserOutput();
-		$po->setExtensionData( GridRenderer::LEGACY_SOURCE_PREFIX . '0', $source );
-
-		$this->assertSame( [ $source['hash'] => $source ], GridRenderer::extractSourceGrids( $po ) );
-	}
-
-	public function testExtractMergesBothFormats(): void {
-		$current = self::inline( [ [ 'a' => 1 ] ] );
-		$older = self::inline( [ [ 'b' => 2 ] ] );
-		$po = new ParserOutput();
-		self::queue( $po, GridRenderer::INLINE_KEYS, GridRenderer::INLINE_KEY_PREFIX, $current );
-		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '0', $older );
-		$po->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '1', $current );
-
-		$this->assertSame(
-			[ $current['hash'] => $current, $older['hash'] => $older ],
-			GridRenderer::extractInlineGrids( $po )
-		);
-	}
-
-	public function testHasLegacyKeys(): void {
-		$this->assertFalse( GridRenderer::hasLegacyKeys( new ParserOutput() ) );
-
-		$current = new ParserOutput();
-		self::queue( $current, GridRenderer::INLINE_KEYS, GridRenderer::INLINE_KEY_PREFIX, self::inline( [] ) );
-		$this->assertFalse( GridRenderer::hasLegacyKeys( $current ) );
-
-		$olderInline = new ParserOutput();
-		$olderInline->setExtensionData( GridRenderer::LEGACY_INLINE_PREFIX . '0', self::inline( [] ) );
-		$this->assertTrue( GridRenderer::hasLegacyKeys( $olderInline ) );
-
-		$olderSource = new ParserOutput();
-		$olderSource->setExtensionData(
-			GridRenderer::LEGACY_SOURCE_PREFIX . '0', self::source( 'smw', [ 'query' => 'x' ] )
-		);
-		$this->assertTrue( GridRenderer::hasLegacyKeys( $olderSource ) );
-	}
-
 	public function testContentKeyIsTheSha1OfTheJson(): void {
 		$rows = [ [ 'name' => 'Aurora', 'price' => 25 ] ];
 		$this->assertSame( sha1( (string)json_encode( $rows ) ), GridRenderer::contentKey( $rows ) );
