@@ -49,14 +49,6 @@ All settings are optional.
 | `$wgAGGridCacheControl` | `{ "inline": { "maxAge": 86400, "staleWhileRevalidate": 604800 }, "default": { "maxAge": 600 } }` | Per-source cache policy for grid REST responses. `inline` is the content-addressed materialized `/rows` path (maxAge is a revalidation cadence, not a staleness ceiling). `default` is the fallback for backend sources (a hard staleness ceiling — no purge when the underlying data changes); override per source with its id, e.g. `"smw"` / `"bucket"`. |
 | `$wgAGGridBucketMaxValues` | `1000` | Maximum rows scanned when listing a Bucket column's set-filter values; the list is marked partial when reached. |
 
-### PoolCounter
-
-When a grid's data isn't stored yet, a grid request parses the page to get it. If your wiki uses
-[PoolCounter](https://www.mediawiki.org/wiki/PoolCounter), add MediaWiki's `HtmlRestApi` pool to
-[`$wgPoolCounterConf`](https://www.mediawiki.org/wiki/Manual:$wgPoolCounterConf) so that
-simultaneous requests for the same page share one parse. Keep its `timeout` below 30 seconds,
-which is when the reader's browser gives up on the request.
-
 ## 🚀 Quick start
 
 Pass a `gridOptions` table to `render`:
