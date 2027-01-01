@@ -8,9 +8,10 @@ use MediaWiki\Extension\AGGrid\DataSource\AbstractBackendDataSource;
 use MediaWiki\Extension\AGGrid\DataSource\CachePolicy;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use RuntimeException;
+use SMW\DataItems\Property;
+use SMW\DataItems\WikiPage;
+use SMW\DataValues\DataValue;
 use SMW\DataValues\URIValue;
-use SMW\DIProperty;
-use SMW\DIWikiPage;
 use SMW\Query\Language\Conjunction;
 use SMW\Query\Language\Description;
 use SMW\Query\PrintRequest;
@@ -19,7 +20,6 @@ use SMW\Query\QueryProcessor;
 use SMW\Query\QueryResult;
 use SMW\Query\Result\ResultArray;
 use SMW\Store;
-use SMWDataValue as DataValue;
 
 /**
  * Backend data source backed by Semantic MediaWiki.
@@ -449,7 +449,7 @@ class SmwDataSource extends AbstractBackendDataSource {
 	private function cellFromDataValue( DataValue $dataValue ) {
 		$item = $dataValue->getDataItem();
 
-		if ( $item instanceof DIWikiPage ) {
+		if ( $item instanceof WikiPage ) {
 			$title = $item->getTitle();
 			$text = $title !== null ? $title->getText() : $dataValue->getShortText( SMW_OUTPUT_RAW );
 			$href = $title !== null ? $title->getLocalURL() : '';
@@ -490,7 +490,7 @@ class SmwDataSource extends AbstractBackendDataSource {
 	 */
 	private function propertyType( string $propertyName ): string {
 		try {
-			$property = DIProperty::newFromUserLabel( $propertyName );
+			$property = Property::newFromUserLabel( $propertyName );
 		} catch ( RuntimeException ) {
 			return '';
 		}
