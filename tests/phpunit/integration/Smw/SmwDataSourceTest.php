@@ -14,7 +14,9 @@ use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Title\Title;
 use MediaWikiIntegrationTestCase;
 use RuntimeException;
-use SMW\DataItems\WikiPage as DIWikiPage;
+use SMW\DataItems\DataItem;
+use SMW\DataItems\WikiPage;
+use SMW\DataValues\DataValue;
 use SMW\Query\Language\Conjunction;
 use SMW\Query\Language\Description;
 use SMW\Query\PrintRequest;
@@ -22,8 +24,6 @@ use SMW\Query\Query;
 use SMW\Query\QueryResult;
 use SMW\Query\Result\ResultArray;
 use SMW\Store;
-use SMWDataItem as DataItem;
-use SMWDataValue as DataValue;
 
 /**
  * Unit-style coverage for SmwDataSource using a mocked SMW Store.
@@ -118,13 +118,13 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 	 * @param int $mode PrintRequest mode constant
 	 * @param string $label Print request label
 	 * @param array<int, DataValue> $dataValues DataValues returned by getNextDataValue()
-	 * @param DIWikiPage|null $subject Result subject (for PRINT_THIS)
+	 * @param WikiPage|null $subject Result subject (for PRINT_THIS)
 	 */
 	private function resultArray(
 		int $mode,
 		string $label,
 		array $dataValues,
-		?DIWikiPage $subject = null
+		?WikiPage $subject = null
 	): ResultArray {
 		$printRequest = $this->createMock( PrintRequest::class );
 		$printRequest->method( 'getMode' )->willReturn( $mode );
@@ -149,7 +149,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 	 * A page-subject result (PRINT_THIS) whose title is $name.
 	 */
 	private function subjectResultArray( string $name ): ResultArray {
-		$subject = $this->createMock( DIWikiPage::class );
+		$subject = $this->createMock( WikiPage::class );
 		$subject->method( 'getTitle' )->willReturn( $this->title( $name ) );
 		return $this->resultArray( PrintRequest::PRINT_THIS, '', [], $subject );
 	}
@@ -171,7 +171,7 @@ class SmwDataSourceTest extends MediaWikiIntegrationTestCase {
 	}
 
 	private function pageDataValue( string $name ): DataValue {
-		$item = $this->createMock( DIWikiPage::class );
+		$item = $this->createMock( WikiPage::class );
 		$item->method( 'getTitle' )->willReturn( $this->title( $name ) );
 		$dv = $this->createMock( DataValue::class );
 		$dv->method( 'getDataItem' )->willReturn( $item );

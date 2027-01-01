@@ -7,8 +7,8 @@ namespace MediaWiki\Extension\AGGrid\DataSource\Smw;
 use MediaWiki\Extension\AGGrid\DataSource\AbstractFilterModelWalker;
 use MediaWiki\Extension\AGGrid\DataSource\FilterOperator;
 use RuntimeException;
+use SMW\DataItems\Property;
 use SMW\DataValueFactory;
-use SMW\DIProperty;
 use SMW\Query\Language\Conjunction;
 use SMW\Query\Language\Description;
 use SMW\Query\Language\Disjunction;
@@ -86,7 +86,7 @@ class FilterTranslator extends AbstractFilterModelWalker {
 	 */
 	private function sortKeyFor( string $field ): string {
 		try {
-			$property = DIProperty::newFromUserLabel( $field );
+			$property = Property::newFromUserLabel( $field );
 		} catch ( RuntimeException ) {
 			return $field;
 		}
@@ -101,7 +101,7 @@ class FilterTranslator extends AbstractFilterModelWalker {
 	 *
 	 * A column field may be an alias for a different SMW property; the optional
 	 * $propertyOf resolver maps the AG Grid field to the real property name before
-	 * the DIProperty is built. When null, the field is treated as the property
+	 * the Property is built. When null, the field is treated as the property
 	 * (backward-compatible, field == property).
 	 *
 	 * @param array<string, array<string,mixed>> $filterModel
@@ -262,7 +262,7 @@ class FilterTranslator extends AbstractFilterModelWalker {
 		if ( $value === null ) {
 			return null;
 		}
-		$property = DIProperty::newFromUserLabel( $propertyName );
+		$property = Property::newFromUserLabel( $propertyName );
 		$dataValue = DataValueFactory::getInstance()->newDataValueByProperty( $property );
 		$valueDesc = $dataValue->getQueryDescription( $value );
 		if ( $valueDesc instanceof ThingDescription ) {
@@ -328,7 +328,7 @@ class FilterTranslator extends AbstractFilterModelWalker {
 	private function textDescription( string $propertyName, array $condition ): ?Description {
 		$type = $condition['type'] ?? '';
 		$value = (string)( $condition['filter'] ?? '' );
-		$property = DIProperty::newFromUserLabel( $propertyName );
+		$property = Property::newFromUserLabel( $propertyName );
 
 		switch ( $type ) {
 			case 'contains':
@@ -362,7 +362,7 @@ class FilterTranslator extends AbstractFilterModelWalker {
 	 */
 	private function numberDescription( string $propertyName, array $condition ): ?Description {
 		$type = $condition['type'] ?? '';
-		$property = DIProperty::newFromUserLabel( $propertyName );
+		$property = Property::newFromUserLabel( $propertyName );
 		$rawValue = $condition['filter'] ?? null;
 
 		if ( $type === 'inRange' ) {
@@ -410,7 +410,7 @@ class FilterTranslator extends AbstractFilterModelWalker {
 	 */
 	private function dateDescription( string $propertyName, array $condition ): ?Description {
 		$type = $condition['type'] ?? '';
-		$property = DIProperty::newFromUserLabel( $propertyName );
+		$property = Property::newFromUserLabel( $propertyName );
 		$dateFrom = $condition['dateFrom'] ?? null;
 
 		if ( $type === 'inRange' ) {
@@ -467,7 +467,7 @@ class FilterTranslator extends AbstractFilterModelWalker {
 			return null;
 		}
 
-		$property = DIProperty::newFromUserLabel( $col );
+		$property = Property::newFromUserLabel( $col );
 
 		if ( !empty( $model['exclude'] ) ) {
 			$parts = [];
@@ -505,13 +505,13 @@ class FilterTranslator extends AbstractFilterModelWalker {
 	 * Build a SomeProperty( ValueDescription ) pair, returning null if the
 	 * user value fails to parse (so callers silently skip broken conditions).
 	 *
-	 * @param DIProperty $property
+	 * @param Property $property
 	 * @param string $userValue
 	 * @param int $comparator One of the SMW_CMP_* constants.
 	 * @return SomeProperty|null
 	 */
 	private function buildValueDescription(
-		DIProperty $property,
+		Property $property,
 		string $userValue,
 		int $comparator
 	): ?SomeProperty {
@@ -528,13 +528,13 @@ class FilterTranslator extends AbstractFilterModelWalker {
 	 * wrap the result in a SomeProperty, so several can be combined under a single
 	 * SomeProperty (e.g. a disjunctive set-filter value, [[Prop::a||b||c]]).
 	 *
-	 * @param DIProperty $property
+	 * @param Property $property
 	 * @param string $userValue
 	 * @param int $comparator One of the SMW_CMP_* constants.
 	 * @return ValueDescription|null
 	 */
 	private function buildInnerValueDescription(
-		DIProperty $property,
+		Property $property,
 		string $userValue,
 		int $comparator
 	): ?ValueDescription {

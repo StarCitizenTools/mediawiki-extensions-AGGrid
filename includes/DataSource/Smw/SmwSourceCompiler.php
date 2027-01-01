@@ -7,7 +7,7 @@ namespace MediaWiki\Extension\AGGrid\DataSource\Smw;
 use MediaWiki\Extension\AGGrid\DataSource\SourceCompilerSupport;
 use MediaWiki\Extension\Scribunto\Engines\LuaCommon\LuaError;
 use RuntimeException;
-use SMW\DIProperty;
+use SMW\DataItems\Property;
 
 /**
  * Compiles a Lua `source` descriptor (type = 'smw') into AG Grid columnDefs and a stored
@@ -50,7 +50,7 @@ class SmwSourceCompiler {
 			// newFromUserLabel returns null on some malformed labels and throws on
 			// others (e.g. a bare underscore); treat both as an invalid property.
 			try {
-				$property = DIProperty::newFromUserLabel( $prop );
+				$property = Property::newFromUserLabel( $prop );
 			} catch ( RuntimeException ) {
 				$this->fail( 'invalid property "' . $prop . '"' );
 			}
@@ -233,7 +233,7 @@ class SmwSourceCompiler {
 	}
 
 	/**
-	 * Validate a printout's filterProp into a DIProperty, or null when absent or
+	 * Validate a printout's filterProp into a Property, or null when absent or
 	 * identical to the display property (a redundant facet adds nothing and would
 	 * only churn the stored spec).
 	 *
@@ -241,16 +241,16 @@ class SmwSourceCompiler {
 	 * as opaque 400s — so an invalid facet must die here as a LuaError.
 	 *
 	 * @param ?string $facetProp
-	 * @param DIProperty $displayProperty
-	 * @return DIProperty|null
+	 * @param Property $displayProperty
+	 * @return Property|null
 	 * @throws LuaError If the facet property is invalid.
 	 */
-	private function resolveFacetProperty( ?string $facetProp, DIProperty $displayProperty ): ?DIProperty {
+	private function resolveFacetProperty( ?string $facetProp, Property $displayProperty ): ?Property {
 		if ( $facetProp === null ) {
 			return null;
 		}
 		try {
-			$property = DIProperty::newFromUserLabel( $facetProp );
+			$property = Property::newFromUserLabel( $facetProp );
 		} catch ( RuntimeException ) {
 			$this->fail( 'invalid filter property "' . $facetProp . '"' );
 		}

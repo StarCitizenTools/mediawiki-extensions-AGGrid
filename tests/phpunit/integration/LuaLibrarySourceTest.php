@@ -292,7 +292,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 	}
 
 	public function testInvalidPropertyThrows(): void {
-		// A bare underscore is rejected by DIProperty::newFromUserLabel.
+		// A bare underscore is rejected by Property::newFromUserLabel.
 		$this->expectException( LuaError::class );
 		$this->newLibrary( $this->newStartedParser() )->render( [
 			'source' => [
@@ -426,7 +426,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 	}
 
 	public function testInvalidFilterPropThrows(): void {
-		// A bare underscore is rejected by DIProperty::newFromUserLabel.
+		// A bare underscore is rejected by Property::newFromUserLabel.
 		$this->expectException( LuaError::class );
 		$this->newLibrary( $this->newStartedParser() )->render( [
 			'source' => [
@@ -452,7 +452,7 @@ class LuaLibrarySourceTest extends MediaWikiIntegrationTestCase {
 	}
 
 	public function testBlankFilterPropThrows(): void {
-		// Whitespace trims to '', and DIProperty::newFromUserLabel( '' ) throws
+		// Whitespace trims to '', and Property::newFromUserLabel( '' ) throws
 		// PropertyLabelNotResolvedException (a RuntimeException) -> LuaError.
 		$this->expectException( LuaError::class );
 		$this->newLibrary( $this->newStartedParser() )->render( [
