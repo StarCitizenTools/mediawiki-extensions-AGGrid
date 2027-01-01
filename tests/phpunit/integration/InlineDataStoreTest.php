@@ -112,7 +112,7 @@ class InlineDataStoreTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( $before, $this->storedRows( 100 ) );
 	}
 
-	public function testReplaceWithNewDataAndDelete(): void {
+	public function testReplaceWithNewDataAndWithNothing(): void {
 		$store = $this->store();
 		$aurora = $this->grid( [ [ 'name' => 'Aurora' ] ] );
 		$borealis = $this->grid( [ [ 'name' => 'Borealis' ] ] );
@@ -123,10 +123,6 @@ class InlineDataStoreTest extends MediaWikiIntegrationTestCase {
 
 		$store->replaceForPage( 100, [] );
 		$this->assertSame( [], $this->storedRows( 100 ), 'an empty set clears the page' );
-
-		$store->replaceForPage( 100, $this->keyed( [ $aurora ] ) );
-		$store->deleteForPage( 100 );
-		$this->assertNull( $store->getRows( 100, $aurora['hash'] ) );
 	}
 
 	public function testDistinguishesZeroRowFromMiss(): void {

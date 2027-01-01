@@ -31,8 +31,7 @@
 	"Hooks": {
 		"ScribuntoExternalLibraries": "scribunto",
 		"LoadExtensionSchemaUpdates": "schema",
-		"LinksUpdateComplete": "linksupdate",
-		"PageDeleteComplete": "pagedelete"
+		"LinksUpdateComplete": "linksupdate"
 	},
 	"HookHandlers": {
 		"scribunto": {
@@ -43,13 +42,6 @@
 		},
 		"linksupdate": {
 			"class": "MediaWiki\\Extension\\AGGrid\\Hooks\\LinksUpdateHandler",
-			"services": [
-				"AGGrid.InlineDataStore",
-				"AGGrid.SourceSpecStore"
-			]
-		},
-		"pagedelete": {
-			"class": "MediaWiki\\Extension\\AGGrid\\Hooks\\PageDeleteHandler",
 			"services": [
 				"AGGrid.InlineDataStore",
 				"AGGrid.SourceSpecStore"

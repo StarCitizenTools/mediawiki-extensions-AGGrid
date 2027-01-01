@@ -107,15 +107,6 @@ class SourceSpecStoreTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( $spec, $result['spec'], 'Original spec preserved — write was skipped' );
 	}
 
-	public function testDeleteForPage(): void {
-		$store = $this->store();
-		$foo = $this->grid( 'smw', [ 'query' => '[[Category:Foo]]' ] );
-		$store->replaceForPage( 100, $this->keyed( [ $foo ] ) );
-		$store->deleteForPage( 100 );
-
-		$this->assertNull( $store->getSource( 100, $foo['hash'] ) );
-	}
-
 	public function testReplaceWithNewData(): void {
 		$store = $this->store();
 		$old = $this->grid( 'smw', [ 'query' => '[[Category:Old]]' ] );
