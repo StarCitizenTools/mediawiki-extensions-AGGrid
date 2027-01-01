@@ -6,6 +6,7 @@
 	},
 	"aggrid-desc": "{{desc|name=AGGrid|url=https://www.mediawiki.org/wiki/Extension:AGGrid}}",
 	"aggrid-error-load": "Error message shown inside an AG Grid (as its overlay) when the grid's row data fails to load from the server.",
+	"aggrid-rest-query-failed": "Error message in the REST API response when the data source behind a grid (such as Semantic MediaWiki or Bucket) fails to return the grid's rows or a column's values. It deliberately gives no technical details. Seen by API clients; readers of the page see {{msg-mw|aggrid-error-load}} or {{msg-mw|aggrid-setfilter-values-error}} instead.",
 	"aggrid-tracking-category": "The name of the [[Special:TrackingCategories|tracking category]] for pages that render an AG Grid. See also {{msg-mw|aggrid-tracking-category-desc}}.",
 	"aggrid-tracking-category-desc": "Description on [[Special:TrackingCategories]] for the {{msg-mw|aggrid-tracking-category}} tracking category.",
 	"aggrid-setfilter-search-placeholder": "Placeholder text in the search box of a column's set filter, used to narrow a long list of values.",

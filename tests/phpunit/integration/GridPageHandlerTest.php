@@ -13,6 +13,8 @@ use MediaWiki\Extension\AGGrid\DataSource\GridPage;
 use MediaWiki\Extension\AGGrid\Rest\GridPageHandler;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
+use MediaWiki\Message\Message;
+use MediaWiki\Permissions\Authority;
 use MediaWiki\Permissions\PermissionManager;
 use MediaWiki\Rest\LocalizedHttpException;
 use MediaWiki\Rest\RequestData;
@@ -181,6 +183,17 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		);
 	}
 
+	public function testForbiddenWhenOnlyTheQuickReadCheckPasses(): void {
+		// probablyCan() may give false positives; the handler must use the full check.
+		$authority = $this->createMock( Authority::class );
+		$authority->method( 'probablyCan' )->willReturn( true );
+		$authority->method( 'authorizeRead' )->willReturn( false );
+
+		$handler = $this->newHandler( $this->smwSpec(), $this->fakeDataSource() );
+		$this->expectExceptionCode( 403 );
+		$this->executeHandler( $handler, $this->request(), [], [], [], [], $authority );
+	}
+
 	public function testUnknownPageIs404(): void {
 		$handler = $this->newHandler( $this->smwSpec(), $this->fakeDataSource(), true, false );
 		$this->expectExceptionCode( 404 );
@@ -307,6 +320,10 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 			$this->fail( 'Expected a 400 to be thrown' );
 		} catch ( LocalizedHttpException $e ) {
 			$this->assertSame( 400, $e->getCode() );
+			$this->assertTrue(
+				Message::newFromSpecifier( $e->getMessageValue() )->exists(),
+				'The error message is defined'
+			);
 			$this->assertStringNotContainsString( 'secret internal detail', $e->getMessage() );
 		}
 	}

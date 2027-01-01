@@ -12,6 +12,7 @@ use MediaWiki\Extension\AGGrid\DataSource\CachePolicy;
 use MediaWiki\Extension\AGGrid\Rest\GridValuesHandler;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
+use MediaWiki\Message\Message;
 use MediaWiki\Permissions\PermissionManager;
 use MediaWiki\Rest\LocalizedHttpException;
 use MediaWiki\Rest\RequestData;
@@ -229,6 +230,10 @@ class GridValuesHandlerTest extends MediaWikiIntegrationTestCase {
 			$this->fail( 'Expected a 400 to be thrown' );
 		} catch ( LocalizedHttpException $e ) {
 			$this->assertSame( 400, $e->getCode() );
+			$this->assertTrue(
+				Message::newFromSpecifier( $e->getMessageValue() )->exists(),
+				'The error message is defined'
+			);
 			$this->assertStringNotContainsString( 'secret internal detail', $e->getMessage() );
 		}
 	}
