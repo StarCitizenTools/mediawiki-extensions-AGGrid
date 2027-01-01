@@ -81,7 +81,7 @@ class LuaLibrary extends LibraryBase {
 		// Tag the page as using AG Grid (only reached once validation has passed).
 		$parser->addTrackingCategory( self::USAGE_TRACKING_CATEGORY );
 
-		$title = $parser->getTitle();
+		$title = Title::newFromPageReference( $parser->getPage() );
 		$pageId = $title->getArticleID();
 		// Canonical parses carry a revision id; the getLatestRevID() fallback only
 		// matters for API parses without an oldid. A 0/missing id becomes null
@@ -239,7 +239,7 @@ class LuaLibrary extends LibraryBase {
 		// Tag the page as using AG Grid (only reached once the source is valid).
 		$parser->addTrackingCategory( self::USAGE_TRACKING_CATEGORY );
 
-		$title = $parser->getTitle();
+		$title = Title::newFromPageReference( $parser->getPage() );
 		$pageId = $title->getArticleID();
 		$revId = $parser->getRevisionId() ?: $title->getLatestRevID();
 		$isPreview = $parser->getOptions()->getIsPreview();

@@ -2,6 +2,19 @@
 
 $cfg = require __DIR__ . '/../vendor/mediawiki/mediawiki-phan-config/src/config.php';
 
+// The shared config suppresses deprecation issues; report them, so that code using an API
+// that MediaWiki plans to remove fails here first. Phan does not see deprecated class
+// aliases, or deprecations that core only triggers at runtime.
+$cfg['suppress_issue_types'] = array_values( array_diff( $cfg['suppress_issue_types'], [
+	'PhanDeprecatedFunction',
+	'PhanDeprecatedClass',
+	'PhanDeprecatedClassConstant',
+	'PhanDeprecatedFunctionInternal',
+	'PhanDeprecatedInterface',
+	'PhanDeprecatedProperty',
+	'PhanDeprecatedTrait',
+] ) );
+
 // Scribunto is a hard dependency — include it for type resolution when available.
 $scribuntoDir = __DIR__ . '/../../../extensions/Scribunto';
 if ( is_dir( $scribuntoDir ) ) {

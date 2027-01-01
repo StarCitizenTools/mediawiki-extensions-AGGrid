@@ -4,10 +4,10 @@ declare( strict_types=1 );
 
 namespace MediaWiki\Extension\AGGrid\Tests\Unit;
 
-use ManualLogEntry;
 use MediaWiki\Extension\AGGrid\Hooks\PageDeleteHandler;
 use MediaWiki\Extension\AGGrid\Service\GridDataStore;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
+use MediaWiki\Logging\ManualLogEntry;
 use MediaWiki\Page\ProperPageIdentity;
 use MediaWiki\Permissions\Authority;
 use MediaWiki\Revision\RevisionRecord;
