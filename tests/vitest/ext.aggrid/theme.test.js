@@ -10,7 +10,7 @@ describe( 'THEME_PARAMS', () => {
 		headerTextColor: 'var(--color-base, #202122)',
 		accentColor: 'var(--color-progressive, #36c)',
 		rowHoverColor: 'var(--background-color-interactive-subtle, #f8f9fa)',
-		selectedRowBackgroundColor: 'var(--background-color-progressive-subtle, #f1f4fd)'
+		selectedRowBackgroundColor: 'var(--background-color-progressive-subtle, #e8eeff)'
 	};
 
 	it( 'maps every colour param to a Codex token with a fallback', () => {
