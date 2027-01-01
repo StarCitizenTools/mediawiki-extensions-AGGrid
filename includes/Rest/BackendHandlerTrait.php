@@ -10,7 +10,6 @@ use MediaWiki\Extension\AGGrid\DataSource\BackendRegistry;
 use MediaWiki\Extension\AGGrid\DataSource\CachePolicy;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
-use MediaWiki\Extension\AGGrid\Service\ParseBusyException;
 use MediaWiki\Extension\AGGrid\Service\SourceSpecStore;
 use MediaWiki\Permissions\PermissionManager;
 use MediaWiki\Rest\LocalizedHttpException;
@@ -44,6 +43,7 @@ use Wikimedia\Message\MessageValue;
  * @method \MediaWiki\Permissions\Authority getAuthority()
  */
 trait BackendHandlerTrait {
+	use GridHandlerTrait;
 
 	/**
 	 * Resolve a Title from a page ID, throwing 404 if it does not exist.
@@ -89,11 +89,7 @@ trait BackendHandlerTrait {
 				// Store miss: a backend grid added via a transcluded template (no per-page
 				// edit) was never flushed to aggrid_source — see issue #31. Repopulate from
 				// the page's current parse and use the queued spec for this request.
-				try {
-					$extracted = $this->populator->populateFromParse( $pageid );
-				} catch ( ParseBusyException ) {
-					throw new LocalizedHttpException( new MessageValue( 'aggrid-rest-busy' ), 503 );
-				}
+				$extracted = $this->populateOrThrow( $pageid );
 				if ( $extracted !== null && array_key_exists( $token, $extracted['source'] ) ) {
 					$grid = $extracted['source'][$token];
 					// Match SourceSpecStore::getSource()'s shape (the extracted spec also

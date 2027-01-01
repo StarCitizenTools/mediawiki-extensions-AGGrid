@@ -17,9 +17,9 @@ use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserOptions;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\PoolCounter\PoolCounter;
-use MediaWiki\PoolCounter\PoolCounterFactory;
 use MediaWiki\Registration\ExtensionRegistry;
 use MediaWiki\Status\Status;
+use MediaWiki\Tests\Mocks\PoolCounter\MockPoolCounterFailing;
 use MediaWikiIntegrationTestCase;
 use Wikimedia\Rdbms\IMaintainableDatabase;
 use Wikimedia\Rdbms\ReadOnlyMode;
@@ -237,13 +237,15 @@ class GridDataPopulatorTest extends MediaWikiIntegrationTestCase {
 	 */
 	public function testBusyPoolThrows( int $state ): void {
 		$pageId = $this->newPageId( 'AGGridPopulatorBusy' );
-		$pool = $this->createMock( PoolCounter::class );
-		$pool->method( 'getType' )->willReturn( ParserOutputAccess::POOL_COUNTER_REST_API );
-		$pool->method( 'acquireForAnyone' )->willReturn( Status::newGood( $state ) );
-		$factory = $this->createMock( PoolCounterFactory::class );
-		$factory->method( 'create' )->willReturn( $pool );
-		$this->setService( 'PoolCounterFactory', $factory );
-		$this->overrideConfigValue( MainConfigNames::ParserCacheType, CACHE_NONE );
+		$this->overrideConfigValues( [
+			MainConfigNames::PoolCounterConf => [
+				ParserOutputAccess::POOL_COUNTER_REST_API => [
+					'class' => MockPoolCounterFailing::class,
+					'mockAcquire' => Status::newGood( $state ),
+				],
+			],
+			MainConfigNames::ParserCacheType => CACHE_NONE,
+		] );
 
 		$populator = $this->newPopulator( $this->getServiceContainer()->getParserOutputAccess() );
 		$this->expectException( ParseBusyException::class );

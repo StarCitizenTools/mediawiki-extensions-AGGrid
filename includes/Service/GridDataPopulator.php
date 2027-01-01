@@ -43,16 +43,16 @@ class GridDataPopulator {
 	/**
 	 * Serve-and-schedule path for the REST handlers.
 	 *
-	 * Reads the page's current parse and returns the queued grids so the caller can
-	 * serve the requested grid in THIS response — the client mounts an error overlay
-	 * on a 404 and never retries within the page view, so the first request must
-	 * itself succeed. The store write is deferred to POSTSEND (so it never blocks the
-	 * GET) and re-derived at flush time rather than persisting the rows read here, so it
-	 * does not overwrite a concurrent edit's LinksUpdate with stale rows. It also re-checks
-	 * page existence at flush time (extract() returns null for a missing page), so a page
-	 * deleted in the meantime is generally not resurrected — and any rows that do slip
-	 * through a lagged replica read are unreachable anyway, since no title resolves to a
-	 * deleted page.
+	 * Reads the page's current parse and returns the queued grids so the caller can serve the
+	 * requested grid in THIS response — the client mounts an error overlay on a 404 and never
+	 * retries it within the page view, so a grid the page has must not 404 on its first
+	 * request. (It does retry the 503 that a busy parse becomes.) The store write is deferred
+	 * to POSTSEND (so it never blocks the GET) and re-derived at flush time rather than
+	 * persisting the rows read here, so it does not overwrite a concurrent edit's LinksUpdate
+	 * with stale rows. It also re-checks page existence at flush time (extract() returns null
+	 * for a missing page), so a page deleted in the meantime is generally not resurrected —
+	 * and any rows that do slip through a lagged replica read are unreachable anyway, since no
+	 * title resolves to a deleted page.
 	 *
 	 * @param int $pageId
 	 * @return array{inline: array<string,array>, source: array<string,array>}|null
@@ -61,7 +61,7 @@ class GridDataPopulator {
 	 * @throws ParseBusyException
 	 */
 	public function populateFromParse( int $pageId ): ?array {
-		$extracted = $this->extract( $pageId, false, true );
+		$extracted = $this->extract( $pageId, usePool: true );
 		if ( $extracted === null ) {
 			return null;
 		}

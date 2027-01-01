@@ -54,7 +54,8 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		?BackendDataSource $dataSource,
 		bool $anonCanRead = true,
 		bool $titleExists = true,
-		?array $populated = null
+		?array $populated = null,
+		bool $parserBusy = false
 	): GridPageHandler {
 		$title = $this->createMock( Title::class );
 		$title->method( 'getPrefixedText' )->willReturn( 'AGGridPageFixture' );
@@ -86,7 +87,11 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 		);
 
 		$populator = $this->createMock( GridDataPopulator::class );
-		$populator->method( 'populateFromParse' )->willReturn( $populated );
+		if ( $parserBusy ) {
+			$populator->method( 'populateFromParse' )->willThrowException( new ParseBusyException() );
+		} else {
+			$populator->method( 'populateFromParse' )->willReturn( $populated );
+		}
 
 		return new GridPageHandler(
 			$registry,
@@ -234,30 +239,16 @@ class GridPageHandlerTest extends MediaWikiIntegrationTestCase {
 	}
 
 	public function testStoreMissWhileTheParserIsBusyIs503(): void {
-		$populator = $this->createMock( GridDataPopulator::class );
-		$populator->method( 'populateFromParse' )->willThrowException( new ParseBusyException() );
-		$title = $this->createMock( Title::class );
-		$titleFactory = $this->createMock( TitleFactory::class );
-		$titleFactory->method( 'newFromID' )->willReturn( $title );
-
-		$handler = new GridPageHandler(
-			$this->createMock( BackendRegistry::class ),
-			$this->createMock( SourceSpecStore::class ),
-			$this->createMock( PermissionManager::class ),
-			$titleFactory,
-			$this->createMock( UserFactory::class ),
-			$populator
+		$e = $this->executeHandlerAndGetHttpException(
+			$this->newHandler( null, null, parserBusy: true ),
+			$this->request()
 		);
-		try {
-			$this->executeHandler( $handler, $this->request() );
-			$this->fail( 'Expected a 503 to be thrown' );
-		} catch ( LocalizedHttpException $e ) {
-			$this->assertSame( 503, $e->getCode() );
-			$this->assertTrue(
-				Message::newFromSpecifier( $e->getMessageValue() )->exists(),
-				'The error message is defined'
-			);
-		}
+		$this->assertSame( 503, $e->getCode() );
+		$this->assertInstanceOf( LocalizedHttpException::class, $e );
+		$this->assertTrue(
+			Message::newFromSpecifier( $e->getMessageValue() )->exists(),
+			'The error message is defined'
+		);
 	}
 
 	public function testStoreMissWithTokenNotInParseIs404(): void {

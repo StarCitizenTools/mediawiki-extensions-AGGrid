@@ -8,7 +8,6 @@ use MediaWiki\Extension\AGGrid\DataSource\CachePolicyResolver;
 use MediaWiki\Extension\AGGrid\Service\GridDataPopulator;
 use MediaWiki\Extension\AGGrid\Service\GridDataStore;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
-use MediaWiki\Extension\AGGrid\Service\ParseBusyException;
 use MediaWiki\Permissions\PermissionManager;
 use MediaWiki\Rest\LocalizedHttpException;
 use MediaWiki\Rest\SimpleHandler;
@@ -31,6 +30,7 @@ use Wikimedia\ParamValidator\ParamValidator;
  * still served.
  */
 class GridRowsHandler extends SimpleHandler {
+	use GridHandlerTrait;
 
 	public function __construct(
 		private readonly GridDataStore $store,
@@ -72,11 +72,7 @@ class GridRowsHandler extends SimpleHandler {
 			// the store. A token absent from the current parse too (HTML older than the page's
 			// current content) is a 404: no other grid's rows are a safe substitute.
 			if ( $rows === null ) {
-				try {
-					$extracted = $this->populator->populateFromParse( $pageid );
-				} catch ( ParseBusyException ) {
-					throw new LocalizedHttpException( new MessageValue( 'aggrid-rest-busy' ), 503 );
-				}
+				$extracted = $this->populateOrThrow( $pageid );
 				// array_key_exists (not truthiness) so a real zero-row grid serves [] rather than 404ing.
 				if ( $extracted !== null && array_key_exists( $token, $extracted['inline'] ) ) {
 					$rows = $extracted['inline'][$token]['rows'];

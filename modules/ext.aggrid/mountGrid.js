@@ -5,6 +5,7 @@ const { buildRegistry } = require( './registry.js' );
 const { makeFormatter } = require( './format.js' );
 const quickSearch = require( './quickSearch.js' );
 const expand = require( './expand.js' );
+const { restGet } = require( './rest.js' );
 const csvExport = require( './csvExport.js' );
 const toolbar = require( './toolbar.js' );
 
@@ -305,7 +306,7 @@ function mountError( el, gridOptions ) {
  * @return {Function} () => Promise<Array> resolving to the column's values.
  */
 function makeValuesSource( valuesUrl, field ) {
-	return () => new mw.Rest().get( `${ valuesUrl }?column=${ encodeURIComponent( field ) }` )
+	return () => restGet( `${ valuesUrl }?column=${ encodeURIComponent( field ) }` )
 		.then( ( d ) => ( { values: ( d && d.values ) || [], partial: !!( d && d.partial ) } ) );
 }
 
@@ -381,7 +382,7 @@ function mountBackend( el, gridOptions ) {
 			const query = buildPageQuery(
 				offset, limit, params.sortModel, params.filterModel, state.q
 			);
-			new mw.Rest().get( `${ pageUrl }?${ query }` )
+			restGet( `${ pageUrl }?${ query }` )
 				.then( ( data ) => {
 					const rows = ( data && data.rows ) || [];
 					// total is the absolute row count across all pages; passed as
@@ -474,7 +475,7 @@ function mountGrid( el ) {
 		mountError( el, gridOptions );
 		return;
 	}
-	new mw.Rest().get( path )
+	restGet( path )
 		.then( ( data ) => {
 			gridOptions.rowData = ( data && data.rows ) || [];
 			finishMount( el, gridOptions );
