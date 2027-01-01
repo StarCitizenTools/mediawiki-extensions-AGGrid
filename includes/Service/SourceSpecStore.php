@@ -43,10 +43,12 @@ class SourceSpecStore {
 			return;
 		}
 
-		$dbw->newDeleteQueryBuilder()
-			->deleteFrom( 'aggrid_source' )
-			->where( [ 'ags_page_id' => $pageId ] )
-			->caller( __METHOD__ )->execute();
+		// With nothing stored, a DELETE would only lock the gap where the page's rows go, until
+		// the transaction ends. Requests storing different pages for the first time would then
+		// deadlock on each other's INSERT.
+		if ( $existing ) {
+			$this->deleteForPage( $pageId );
+		}
 
 		if ( !$byHash ) {
 			return;
@@ -69,8 +71,11 @@ class SourceSpecStore {
 				'ags_hash' => (string)$hash,
 			];
 		}
+		// Another request may have stored the same parse since the read above. If it stored a
+		// different one, the page's next store miss rebuilds the rows.
 		$dbw->newInsertQueryBuilder()
 			->insertInto( 'aggrid_source' )
+			->ignore()
 			->rows( $rows )
 			->caller( __METHOD__ )->execute();
 	}

@@ -7,6 +7,8 @@ namespace MediaWiki\Extension\AGGrid\Tests\Integration;
 use MediaWiki\Extension\AGGrid\Service\GridRenderer;
 use MediaWiki\Extension\AGGrid\Service\InlineDataStore;
 use MediaWikiIntegrationTestCase;
+use Wikimedia\Rdbms\IConnectionProvider;
+use Wikimedia\Rdbms\IDatabase;
 use Wikimedia\Rdbms\IMaintainableDatabase;
 
 /**
@@ -62,6 +64,27 @@ class InlineDataStoreTest extends MediaWikiIntegrationTestCase {
 		$this->assertSame( [ [ 'name' => 'Borealis' ] ], $store->getRows( 100, $borealis['hash'] ) );
 		$this->assertNull( $store->getRows( 100, sha1( 'unknown' ) ), 'unknown key → null' );
 		$this->assertNull( $store->getRows( 999, $aurora['hash'] ), 'unknown page → null' );
+	}
+
+	public function testLosingTheRaceToStoreAPageIsHarmless(): void {
+		$grids = $this->keyed( [
+			$this->grid( [ [ 'name' => 'Aurora' ] ] ),
+			$this->grid( [ [ 'name' => 'Borealis' ] ] ),
+		] );
+		$this->store()->replaceForPage( 100, $grids );
+
+		// A request that read the page's rows before the ones above were stored.
+		$dbw = $this->createMock( IDatabase::class );
+		$dbw->method( 'newSelectQueryBuilder' )
+			->willReturn( $this->getDb()->newSelectQueryBuilder()->where( '1=0' ) );
+		$dbw->expects( $this->never() )->method( 'newDeleteQueryBuilder' );
+		$dbw->expects( $this->once() )->method( 'newInsertQueryBuilder' )
+			->willReturn( $this->getDb()->newInsertQueryBuilder() );
+		$dbProvider = $this->createMock( IConnectionProvider::class );
+		$dbProvider->method( 'getPrimaryDatabase' )->willReturn( $dbw );
+		( new InlineDataStore( $dbProvider ) )->replaceForPage( 100, $grids );
+
+		$this->assertSame( array_keys( $grids ), array_column( $this->storedRows( 100 ), 1 ) );
 	}
 
 	public function testIdenticalGridsAreStoredOnce(): void {
