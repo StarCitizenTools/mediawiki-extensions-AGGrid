@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.0.0](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/compare/v0.8.1...v1.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* Pages cached by AGGrid 0.8.0 or older are no longer supported. If the wiki may still have some, set $wgCacheEpoch to the time of the upgrade. Otherwise, their grids may fail to load until those caches expire.
+* MediaWiki 1.47 or later is now required.
+
+### Features
+
+* require MediaWiki 1.47 and load AG Grid through ResourceLoader ([#124](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/124)) ([fd949c2](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/fd949c2a71e40a2785b913458b0e83a7da4208eb)), refs [#5](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/5)
+* share one parse between simultaneous grid requests ([#130](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/130)) ([df7ea90](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/df7ea9026960750dfa7e1dacdfdeed851f3681f4))
+
+
+### Bug Fixes
+
+* fully check read permission in the REST handlers ([#127](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/127)) ([c25aaf2](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/c25aaf2132a8b89e025143065e84076ea0cad173))
+* replace APIs deprecated by MediaWiki 1.47 ([#126](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/126)) ([b4717a5](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/b4717a577e1c234b5967a1ddf1e823fd0518c152))
+* serve a page's only grid when its HTML is outdated ([#132](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/132)) ([dbaed9f](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/dbaed9fa5928232fdf49570a3ae27f085a7d61a8))
+* stop simultaneous grid saves from deadlocking ([#131](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/131)) ([d6c9fba](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/d6c9fbad0d6cb3de046b3a5b80e5ab60d2372726))
+* update the selected-row fallback colour ([#129](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/129)) ([7f5fa96](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/7f5fa96d2b74e4d9d7a568f0599e234841a169ca))
+
+
+### Code Refactoring
+
+* drop compatibility with caches from AGGrid 0.8.0 ([#133](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/issues/133)) ([e90f111](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/commit/e90f1112ec254d9d0a0dbf7328afd10a0df83178))
+
 ## [0.8.1](https://github.com/StarCitizenTools/mediawiki-extensions-AGGrid/compare/v0.8.0...v0.8.1) (2026-12-19)
 
 
